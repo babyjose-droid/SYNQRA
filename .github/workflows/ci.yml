@@ -1,0 +1,48 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: apps/api}}
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env: {POSTGRES_USER: synqra, POSTGRES_PASSWORD: synqra, POSTGRES_DB: synqra}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U synqra" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://synqra:synqra@localhost:5432/synqra
+      JWT_SECRET: ci-secret-that-is-at-least-32-characters
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: apps/api/pyproject.toml}
+      - run: pip install -e ".[dev]" pip-audit
+      - run: ruff check . && ruff format --check .
+      - run: mypy synqra_api
+      - run: pytest -q
+      - name: Migrations apply and roll back on PostgreSQL
+        run: alembic upgrade head && alembic downgrade base && alembic upgrade head
+      - run: pip-audit --skip-editable || true  # report-only until triage owner is assigned
+  web:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: apps/web}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22", cache: npm, cache-dependency-path: apps/web/package-lock.json}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: gitleaks/gitleaks-action@v2
+        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}

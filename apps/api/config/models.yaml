@@ -1,0 +1,89 @@
+# SYNQRA model registry — configuration, not code (ADR 0002).
+# Prices are in CREDITS per 1K tokens (a commercial unit, ADR 0004), derived from
+# measured provider cost. Quality scores are ILLUSTRATIVE placeholders until the
+# offline evaluation harness (Sprint 6) produces real numbers.
+# Before enabling a real provider: verify the current model ID, price, rate limits,
+# data retention and processing region with that provider.
+
+routing:
+  weights: {quality: 1.0, fit: 0.5, reliability: 0.4, cost: 0.35, latency: 0.15}
+  min_quality:
+    chat: 0.75
+    writing: 0.85
+    coding: 0.85
+    reasoning: 0.85
+    summarise: 0.80
+    research: 0.85
+
+models:
+  - id: mock-fast
+    provider: mock
+    display_name: Fast tier (mock)
+    enabled: true
+    context_tokens: 32000
+    price: {input: 1, output: 3}
+    cost_index: 0.15
+    latency_index: 0.4
+    reliability: 0.97
+    fit: 0.75
+    quality: {chat: 0.80, writing: 0.74, coding: 0.70, reasoning: 0.68, summarise: 0.80, research: 0.70}
+
+  - id: mock-pro
+    provider: mock
+    display_name: Pro tier (mock)
+    enabled: true
+    context_tokens: 200000
+    price: {input: 6, output: 30}
+    cost_index: 1.0
+    latency_index: 1.0
+    reliability: 0.985
+    fit: 0.9
+    quality: {chat: 0.88, writing: 0.92, coding: 0.91, reasoning: 0.90, summarise: 0.90, research: 0.88}
+
+  - id: claude-sonnet-5-5
+    provider: anthropic
+    display_name: Claude Sonnet
+    enabled: true            # also requires ANTHROPIC_API_KEY
+    context_tokens: 200000
+    price: {input: 6, output: 30}
+    cost_index: 1.0
+    latency_index: 1.1
+    reliability: 0.985
+    fit: 0.9
+    quality: {chat: 0.86, writing: 0.92, coding: 0.91, reasoning: 0.90, summarise: 0.90, research: 0.86}
+
+  - id: claude-haiku-5-5
+    provider: anthropic
+    display_name: Claude Haiku
+    enabled: true
+    context_tokens: 200000
+    price: {input: 2, output: 10}
+    cost_index: 0.35
+    latency_index: 0.5
+    reliability: 0.985
+    fit: 0.8
+    quality: {chat: 0.84, writing: 0.84, coding: 0.84, reasoning: 0.80, summarise: 0.86, research: 0.80}
+
+  - id: SET_OPENAI_MODEL_ID
+    provider: openai
+    display_name: GPT
+    enabled: false           # set a current model ID, then enable; requires OPENAI_API_KEY
+    context_tokens: 128000
+    price: {input: 6, output: 25}
+    cost_index: 0.95
+    latency_index: 0.95
+    reliability: 0.985
+    fit: 0.9
+    quality: {chat: 0.88, writing: 0.88, coding: 0.90, reasoning: 0.90, summarise: 0.86, research: 0.86}
+
+  - id: SET_GEMINI_MODEL_ID
+    provider: gemini
+    display_name: Gemini
+    enabled: false           # set a current model ID, then enable; requires GEMINI_API_KEY
+    context_tokens: 1000000
+    price: {input: 3, output: 15}
+    cost_index: 0.7
+    latency_index: 0.85
+    reliability: 0.975
+    fit: 0.88
+    quality: {chat: 0.86, writing: 0.84, coding: 0.86, reasoning: 0.88, summarise: 0.90, research: 0.90}

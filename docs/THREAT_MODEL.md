@@ -1,0 +1,28 @@
+# SYNQRA — Threat Model (STRIDE, v0.1)
+
+Scope: web client, API, database, object storage, provider egress, agent tools. Review every sprint; owners assigned before beta.
+
+## Assets
+Customer prompts, files and outputs · workspace knowledge bases · credentials and provider API keys · credit balances and billing records · audit logs · admin console.
+
+## Trust boundaries
+1. Browser/mobile ↔ API (internet). 2. API ↔ database/storage (private subnets). 3. API ↔ model/search providers (third-party egress). 4. Agent ↔ external tools (OAuth-scoped). 5. Retrieved content (web pages, uploaded files) ↔ model context — **untrusted input**.
+
+## Threats and controls
+| STRIDE | Threat | Control | Status |
+|---|---|---|---|
+| Spoofing | Stolen/forged session token | Short-lived JWT, HTTPS only, OIDC/Cognito + MFA for admins in prod | Dev JWT done; OIDC planned |
+| Spoofing | Client claims another workspace | Workspace resolved from header **and verified against membership** on every request | Done + tested |
+| Tampering | Client sends its own cost/credits/approval flags | Costs computed server-side from config; approval tokens server-issued | Done (costs); approvals with agents |
+| Tampering | Ledger race / double spend | Single transaction per charge; `balance_after` recomputed; idempotency keys on payments/tasks | Transaction done; idempotency planned |
+| Repudiation | Admin or agent denies an action | Append-only `audit_logs` with actor, action, resource | Table + auth events done |
+| Info disclosure | Cross-tenant data leak (DB, S3, vectors) | `workspace_id` scoping in every query, PostgreSQL RLS (defence in depth), per-tenant S3 prefixes, ACL filter before vector ranking | Query scoping + tests done; RLS planned |
+| Info disclosure | Prompt injection exfiltrates data via tools | Treat retrieved content as untrusted; tool allowlists; human approval before side effects; output checks | Design; with agents (Sprint 7) |
+| Info disclosure | Provider keys leaked | Secrets Manager, never in source/logs; secret scanning in CI | Env-only in dev; gitleaks in CI |
+| Info disclosure | Training on customer data | Off by default; explicit opt-in; provider terms checked | Policy |
+| DoS | Prompt floods / cost spikes | Per-user/tenant/provider rate limits (Redis), per-task budget caps, timeouts, circuit breakers | Credit check + timeouts done; RL planned |
+| DoS | Malicious uploads | Size/type limits, malware scanning, sandboxed extraction | Sprint 4 |
+| Elevation | Member performs admin action | Role checks server-side; admin routes require `owner`/`admin` | Role model done |
+
+## Release blockers
+Automated cross-tenant tests; secret scan; dependency scan; admin MFA; prompt-injection tests for RAG/agents; DPDP Act legal review before real customer data.

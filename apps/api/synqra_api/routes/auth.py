@@ -89,3 +89,108 @@ async def me(session: SessionDep, user: UserDep) -> MeOut:
 @router.get("/workspaces", response_model=list[WorkspaceOut])
 async def workspaces(session: SessionDep, user: UserDep) -> list[WorkspaceOut]:
     return await _workspaces(session, user)
+
+
+@router.get("/me/export")
+async def export_my_data(session: SessionDep, user: UserDep) -> dict[str, object]:
+    """Data portability: the user's profile and the content of their personal workspace."""
+    from ..models import Conversation, File, Message, Task, UsageEvent
+
+    ws_ids = [w.id for w in await _workspaces(session, user) if w.type == "personal"]
+    convs = (await session.scalars(select(Conversation).where(Conversation.workspace_id.in_(ws_ids)))).all()
+    msgs = (
+        await session.scalars(select(Message).where(Message.workspace_id.in_(ws_ids)).order_by(Message.created_at))
+    ).all()
+    files = (await session.scalars(select(File).where(File.workspace_id.in_(ws_ids)))).all()
+    tasks = (await session.scalars(select(Task).where(Task.workspace_id.in_(ws_ids)))).all()
+    usage = (await session.scalars(select(UsageEvent).where(UsageEvent.user_id == user.id))).all()
+    return {
+        "user": {"id": user.id, "email": user.email, "display_name": user.display_name, "created_at": user.created_at},
+        "conversations": [
+            {
+                "id": c.id,
+                "title": c.title,
+                "created_at": c.created_at,
+                "messages": [
+                    {"role": m.role, "content": m.content, "model_id": m.model_id, "created_at": m.created_at}
+                    for m in msgs
+                    if m.conversation_id == c.id
+                ],
+            }
+            for c in convs
+        ],
+        "files": [{"filename": f.filename, "status": f.status, "created_at": f.created_at} for f in files],
+        "tasks": [{"title": t.title, "type": t.task_type, "status": t.status, "output": t.output_json} for t in tasks],
+        "usage": [{"model_id": u.model_id, "credits": u.credits, "created_at": u.created_at} for u in usage],
+    }
+
+
+class DeleteIn(LoginIn):
+    confirm: str
+
+
+@router.post("/me/delete")
+async def delete_my_account(body: DeleteIn, session: SessionDep, user: UserDep) -> dict[str, str]:
+    """Erase the account: personal workspace content and stored objects are deleted; the user is anonymised.
+    Billing and usage records are retained (without content) where law requires."""
+    from sqlalchemy import delete as sql_delete
+
+    from ..models import Asset, Conversation, DocumentChunk, File, KnowledgeBase, Message, Task
+    from ..storage import get_storage
+
+    if (
+        body.confirm != "DELETE"
+        or body.email.lower() != user.email
+        or not verify_password(body.password, user.password_hash)
+    ):
+        raise APIError(400, "confirmation_failed", "Type DELETE and re-enter your email and password to confirm")
+    memberships = (await session.scalars(select(WorkspaceMember).where(WorkspaceMember.user_id == user.id))).all()
+    for m in memberships:
+        ws = await session.get(Workspace, m.workspace_id)
+        assert ws is not None
+        if ws.type != "personal" and m.role == "owner":
+            owners = await session.scalar(
+                select(func.count())
+                .select_from(WorkspaceMember)
+                .where(WorkspaceMember.workspace_id == ws.id, WorkspaceMember.role == "owner")
+            )
+            if (owners or 0) <= 1:
+                raise APIError(409, "last_owner", f"Transfer ownership of '{ws.name}' before deleting your account")
+    storage = get_storage()
+    for m in memberships:
+        ws = await session.get(Workspace, m.workspace_id)
+        assert ws is not None
+        if ws.type == "personal":
+            for f in (await session.scalars(select(File).where(File.workspace_id == ws.id))).all():
+                await storage.delete(f.storage_key)
+            for a in (await session.scalars(select(Asset).where(Asset.workspace_id == ws.id))).all():
+                await storage.delete(a.storage_key)
+            for t in (await session.scalars(select(Task).where(Task.workspace_id == ws.id))).all():
+                for art in t.output_json.get("artifacts", []):
+                    await storage.delete(art["key"])
+                await session.delete(t)
+            await session.execute(sql_delete(DocumentChunk).where(DocumentChunk.workspace_id == ws.id))
+            await session.execute(sql_delete(Message).where(Message.workspace_id == ws.id))
+            await session.execute(sql_delete(Asset).where(Asset.workspace_id == ws.id))
+            for f in (await session.scalars(select(File).where(File.workspace_id == ws.id))).all():
+                f.status, f.filename = "deleted", "deleted"
+            for c in (await session.scalars(select(Conversation).where(Conversation.workspace_id == ws.id))).all():
+                c.title = "deleted"
+            for kb in (await session.scalars(select(KnowledgeBase).where(KnowledgeBase.workspace_id == ws.id))).all():
+                kb.status = "deleted"
+            ws.status, ws.name = "deleted", "deleted"
+        await session.delete(m)
+    user.email = f"deleted-{user.id}@deleted.invalid"
+    user.display_name, user.status, user.password_hash = "Deleted user", "deleted", "!"
+    session.add(
+        AuditLog(
+            workspace_id=None,
+            actor_id=user.id,
+            action="user.delete",
+            resource_type="user",
+            resource_id=str(user.id),
+            metadata_json={},
+        )
+    )
+    await session.commit()
+    return {"status": "deleted"}

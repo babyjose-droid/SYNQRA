@@ -24,7 +24,21 @@ The **model registry** (providers, models, capabilities, prices) is configuratio
 | `files` | id, workspace_id, knowledge_base_id, uploaded_by, filename, mime_type, size_bytes, checksum (sha256), storage_key, status, scan_status, error, page_count, chunk_count |
 | `document_chunks` | id, workspace_id, knowledge_base_id, file_id, seq, location (page/sheet/slide), chunk_text, embedding (pgvector) |
 
-## Planned (from blueprint §10)
+## Added in migrations `0003_tasks` and `0004_billing`
+| Table | Key fields |
+|---|---|
+| `tasks` | id, workspace_id, created_by, task_type, template, title, status, input_json, output_json, budget_cap, credits_used, error |
+| `task_steps` | id, task_id, seq, agent_type, title, status, input_json, output_json, started_at, ended_at |
+| `approvals` | id, task_id, step_id, action_type, payload_json, payload_hash, requested_by, decision, decided_by, decided_at |
+| `research_sources` | id, task_id, n, title, url, snippet, retrieved_at |
+| `feedback` | id, workspace_id, user_id, message_id, task_id, model_id, rating, reason |
+| `assets` | id, workspace_id, created_by, kind, name, mime_type, storage_key, prompt, provider, size_bytes |
+| `subscriptions` | id, workspace_id, plan_id, status, billing_provider, period_start, period_end |
+| `payments` | id, workspace_id, kind, item_id, credits, amount (paise), currency, provider, provider_order_id (unique), provider_payment_id (unique), status, idempotency_key (unique per workspace) |
+| `invites` | id, workspace_id, email, role, token_hash (sha256), invited_by, expires_at, accepted_at |
+| `users.is_platform_admin`, `workspace_members.monthly_credit_cap` | new columns |
+
+## Planned
 `projects`, `tasks`, `task_steps`, `files`, `knowledge_bases`, `document_chunks (embedding vector)`, `subscriptions`, `approvals`, `feedback`.
 
 ## Isolation

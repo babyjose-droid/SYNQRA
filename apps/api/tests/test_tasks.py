@@ -1,6 +1,6 @@
 from synqra_api.agents.tools import calculate
 
-from .conftest import signup
+from .conftest import signup, upgrade
 
 
 async def create(client, headers, **body):
@@ -38,6 +38,7 @@ async def test_research_budget_cap_fails_cleanly(client):
 
 async def test_agent_pauses_for_approval_then_executes(client):
     s = await signup(client)
+    await upgrade(client, s["headers"])
     r = await create(
         client,
         s["headers"],
@@ -78,6 +79,7 @@ async def test_agent_pauses_for_approval_then_executes(client):
 
 async def test_agent_rejection_and_invalid_edit(client):
     s = await signup(client)
+    await upgrade(client, s["headers"])
     tid = (
         await create(
             client,
@@ -107,6 +109,7 @@ async def test_agent_rejection_and_invalid_edit(client):
 async def test_task_isolation_and_controls(client):
     a = await signup(client, "a@example.com")
     b = await signup(client, "b@example.com")
+    await upgrade(client, a["headers"])
     tid = (
         await create(
             client,
@@ -128,6 +131,7 @@ async def test_task_isolation_and_controls(client):
 
 async def test_unknown_template_and_bad_input(client):
     s = await signup(client)
+    await upgrade(client, s["headers"])
     assert (
         await create(client, s["headers"], task_type="agent", input={"template": "hack", "objective": "x" * 10})
     ).status_code == 422

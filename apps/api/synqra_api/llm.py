@@ -41,6 +41,7 @@ async def generate(
     route_hint: str | None = None,
     budget_remaining: int | None = None,
     max_tokens: int | None = None,
+    model_id: str | None = None,
 ) -> LLMResult:
     """Route by `route_hint` (or the prompt), check budget and balance, call with fallback, charge credits.
     The caller commits the session."""
@@ -53,9 +54,13 @@ async def generate(
         route_hint or prompt,
         context_tokens=input_est + max_tokens,
         allowed_providers=tenant.allowed_providers if tenant else None,
+        preferred_model=model_id,
     )
     if decision.primary is None:
         raise ProviderError("No eligible model", retryable=False)
+    if model_id and decision.primary.id != model_id:
+        raise ProviderError(f"Model {model_id} is not available to this workspace", retryable=False)
+    chain = [decision.primary] if model_id else [decision.primary, *decision.fallbacks[:1]]
     estimate = estimate_credits(decision.primary, input_est, max_tokens)
     if budget_remaining is not None and estimate > budget_remaining:
         raise BudgetExceeded(f"Step needs about {estimate} credits; {budget_remaining} left in the task budget")
@@ -64,7 +69,7 @@ async def generate(
 
     messages = [ChatMessage(role="user", content=prompt)]
     last_error: ProviderError | None = None
-    for spec in [decision.primary, *decision.fallbacks[:1]]:
+    for spec in chain:
         started = time.monotonic()
         parts: list[str] = []
         usage: Usage | None = None

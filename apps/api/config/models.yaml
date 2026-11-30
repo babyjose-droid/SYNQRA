@@ -107,3 +107,16 @@ embeddings:
       dims: 768
       price: 1
       enabled: false
+
+# Image generation for Studio. Check output rights, safety controls and price before enabling a real model.
+images:
+  default: mock-image
+  models:
+    - id: mock-image
+      provider: mock
+      price: 50                 # credits per image
+      enabled: true
+    - id: gpt-image-1
+      provider: openai
+      price: 400
+      enabled: true             # requires OPENAI_API_KEY; verify model ID and pricing first

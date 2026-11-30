@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..billing import current_balance
+from ..billing.plans import check_member_cap, require_feature
 from ..deps import Context, ContextDep, SessionDep, require_role
 from ..errors import APIError
 from ..jobs import enqueue
@@ -57,6 +58,7 @@ def _summary(t: Task) -> dict[str, Any]:
 async def create_task(body: TaskIn, session: SessionDep, ctx: ContextDep) -> dict[str, Any]:
     require_role(ctx, "owner", "admin", "member")
     await check_rate_limit(f"task:{ctx.user.id}", limit=20)
+    await check_member_cap(session, ctx.workspace.id, ctx.user.id)
     if await current_balance(session, ctx.workspace.id) < 100:
         raise APIError(402, "insufficient_credits", "Top up credits to start a task")
     if body.task_type == "research":
@@ -77,6 +79,7 @@ async def create_task(body: TaskIn, session: SessionDep, ctx: ContextDep) -> dic
     else:
         from ..agents.runner import create_agent_task
 
+        require_feature(ctx.workspace.plan_id, "agents")
         task = await create_agent_task(session, ctx, body.input, body.title, body.budget_cap)
     session.add(
         AuditLog(

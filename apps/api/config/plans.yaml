@@ -1,0 +1,13 @@
+# Plans and top-ups (indicative India pricing from the blueprint; validate with cohort usage before launch).
+# Amounts in paise (₹1 = 100 paise). Credits are a commercial unit (ADR 0004).
+currency: INR
+plans:
+  free:       {name: Free,       price: 0,       monthly_credits: 20000,   seats: 1,  features: [chat, files, research]}
+  starter:    {name: Starter,    price: 29900,   monthly_credits: 100000,  seats: 1,  features: [chat, files, research]}
+  pro:        {name: Pro,        price: 79900,   monthly_credits: 500000,  seats: 1,  features: [chat, files, research, compare]}
+  power:      {name: Power,      price: 149900,  monthly_credits: 1000000, seats: 1,  features: [chat, files, research, compare, agents, images]}
+  team:       {name: Team,       price: 499900,  monthly_credits: 2000000, seats: 5,  features: [chat, files, research, compare, agents, images, team]}
+  enterprise: {name: Enterprise, price: null,    monthly_credits: null,    seats: null, features: [chat, files, research, compare, agents, images, team, sso, audit_export]}
+topups:
+  small: {credits: 50000,  price: 19900}
+  large: {credits: 150000, price: 49900}

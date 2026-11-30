@@ -50,3 +50,16 @@ def parse_sse(text: str) -> list[tuple[str, dict[str, Any]]]:
         lines = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
         out.append((lines["event"], json.loads(lines["data"])))
     return out
+
+
+async def upgrade(client: httpx.AsyncClient, headers: dict[str, str], plan: str = "power") -> None:
+    import uuid as _uuid
+
+    r = await client.post(
+        "/v1/billing/checkout",
+        headers={**headers, "Idempotency-Key": _uuid.uuid4().hex},
+        json={"kind": "plan", "item_id": plan},
+    )
+    assert r.status_code == 200, r.text
+    done = await client.post(f"/v1/billing/mock/complete/{r.json()['order_id']}", headers=headers)
+    assert done.json()["fulfilled"] is True

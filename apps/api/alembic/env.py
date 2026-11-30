@@ -16,8 +16,16 @@ def run_offline() -> None:
         context.run_migrations()
 
 
+def _compare_type(ctx, inspected_column, metadata_column, inspected_type, metadata_type):  # type: ignore[no-untyped-def]
+    from synqra_api.models import EmbeddingVector
+
+    if isinstance(metadata_column.type, EmbeddingVector):
+        return False  # pgvector column; rendered as JSON only for SQLite tests
+    return None
+
+
 def _run(connection) -> None:  # type: ignore[no-untyped-def]
-    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+    context.configure(connection=connection, target_metadata=target_metadata, compare_type=_compare_type)
     with context.begin_transaction():
         context.run_migrations()
 

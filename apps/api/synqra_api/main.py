@@ -7,7 +7,7 @@ from . import (
 )
 from .config import get_settings
 from .errors import APIError, api_error_handler
-from .routes import auth, chat, files, health, usage
+from .routes import auth, chat, files, health, tasks, usage
 
 
 def create_app() -> FastAPI:
@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-Workspace-Id"],
     )
-    for r in (health.router, auth.router, chat.router, usage.router, files.router):
+    for r in (health.router, auth.router, chat.router, usage.router, files.router, tasks.router):
         app.include_router(r)
     return app
 

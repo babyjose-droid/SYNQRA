@@ -27,7 +27,7 @@ jobs:
       - run: mypy synqra_api
       - run: pytest -q
       - name: Migrations apply and roll back on PostgreSQL
-        run: alembic upgrade head && alembic downgrade base && alembic upgrade head
+        run: alembic upgrade head && alembic downgrade base && alembic upgrade head && alembic check
       - run: pip-audit --skip-editable || true  # report-only until triage owner is assigned
   web:
     runs-on: ubuntu-latest

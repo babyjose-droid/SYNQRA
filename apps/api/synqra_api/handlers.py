@@ -1,3 +1,5 @@
 """Import every module that registers background job handlers."""
 
+from .agents import runner as _agents  # noqa: F401
 from .files import service as _files  # noqa: F401
+from .research import runner as _research  # noqa: F401

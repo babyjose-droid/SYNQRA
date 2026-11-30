@@ -1,7 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import quote
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_ROOT = Path(__file__).resolve().parent.parent
@@ -14,6 +15,13 @@ class Settings(BaseSettings):
 
     environment: str = "local"  # local | dev | staging | production
     database_url: str = "postgresql+asyncpg://synqra:synqra@localhost:5432/synqra"
+    # On AWS the URL is assembled from parts injected by ECS (password from the RDS-managed secret).
+    db_host: str | None = None
+    db_port: int = 5432
+    db_name: str = "synqra"
+    db_user: str | None = None
+    db_password: str | None = None
+    db_ssl: str | None = None  # "require" on RDS
     jwt_secret: str = Field(default="change-me-in-dev-only-not-for-production-use", min_length=32)
     jwt_ttl_minutes: int = 60
     cors_origins: list[str] = ["http://localhost:3000"]
@@ -55,6 +63,16 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
     gemini_api_key: str | None = None
+
+    @model_validator(mode="after")
+    def _assemble_db_url(self) -> "Settings":
+        if self.db_host and self.db_user and self.db_password:
+            url = (
+                f"postgresql+asyncpg://{quote(self.db_user, safe='')}:{quote(self.db_password, safe='')}"
+                f"@{self.db_host}:{self.db_port}/{self.db_name}"
+            )
+            self.database_url = url + (f"?ssl={self.db_ssl}" if self.db_ssl else "")
+        return self
 
     @property
     def is_production(self) -> bool:

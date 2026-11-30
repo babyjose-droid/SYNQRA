@@ -60,3 +60,12 @@ jobs:
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: "17"}
       - run: flutter build apk --debug --dart-define=API_URL=https://api.example.com
+  terraform:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: infra/terraform}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate

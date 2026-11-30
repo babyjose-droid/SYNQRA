@@ -23,6 +23,35 @@ class Settings(BaseSettings):
     provider_timeout_seconds: float = 30.0
     max_output_tokens: int = 1024
 
+    # Jobs: "inline" (run immediately, tests), "local" (in-process asyncio, dev), "sqs" (AWS worker)
+    job_mode: str = "local"
+    sqs_queue_url: str | None = None
+    aws_region: str = "ap-south-1"
+
+    # Storage: "local" (filesystem, dev) or "s3"
+    storage_backend: str = "local"
+    local_storage_dir: Path = API_ROOT / ".data" / "files"
+    s3_bucket: str | None = None
+    max_upload_bytes: int = 25 * 1024 * 1024
+
+    # Malware scanning: ClamAV daemon if configured, else built-in signature checks
+    clamd_host: str | None = None
+    clamd_port: int = 3310
+
+    # Rate limits (requests per minute). Redis if configured, else per-process memory.
+    redis_url: str | None = None
+    rate_limit_per_minute: int = 60
+
+    # Search provider for research (mock if no key)
+    tavily_api_key: str | None = None
+
+    # Billing (Razorpay). Mock checkout if no keys.
+    razorpay_key_id: str | None = None
+    razorpay_key_secret: str | None = None
+    razorpay_webhook_secret: str | None = None
+
+    public_app_url: str = "http://localhost:3000"
+
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
     gemini_api_key: str | None = None

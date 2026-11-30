@@ -15,10 +15,12 @@ from ..config import get_settings
 from ..db import session_scope
 from ..deps import ContextDep, SessionDep
 from ..errors import APIError
+from ..files.retrieval import build_context, search
 from ..models import Conversation, Message, TenantSettings, UsageEvent
 from ..providers import ChatMessage, GenerateRequest, ProviderError, Usage, get_registry
 from ..providers.base import estimate_tokens
 from ..providers.registry import ModelSpec
+from ..ratelimit import check_rate_limit
 from ..routing import route
 from ..schemas import ChatIn, ConversationOut, MessageOut, ModelOut
 
@@ -62,6 +64,7 @@ async def _conversation(session: SessionDep, ctx: ContextDep, conv_id: uuid.UUID
 @router.post("/chat/completions")
 async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingResponse:
     settings, registry = get_settings(), get_registry()
+    await check_rate_limit(f"chat:{ctx.user.id}")
 
     if body.conversation_id:
         conv = await _conversation(session, ctx, body.conversation_id)
@@ -87,7 +90,20 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
     )[::-1]
     messages = [ChatMessage(role="user" if m.role == "user" else "assistant", content=m.content) for m in history]
     messages.append(ChatMessage(role="user", content=body.message))
-    input_estimate = estimate_tokens(SYSTEM_PROMPT + "".join(m.content for m in messages))
+
+    system = SYSTEM_PROMPT
+    citations: list[dict[str, Any]] = []
+    if body.knowledge_base_ids or body.file_ids:
+        hits = await search(
+            session, ctx.workspace.id, ctx.user.id, body.message, kb_ids=body.knowledge_base_ids, file_ids=body.file_ids
+        )
+        if hits:
+            system = SYSTEM_PROMPT + "\n\n" + build_context(hits)
+            citations = [
+                {"n": i, "file_id": h.file_id, "filename": h.filename, "location": h.location}
+                for i, h in enumerate(hits, start=1)
+            ]
+    input_estimate = estimate_tokens(system + "".join(m.content for m in messages))
 
     tenant = await session.get(TenantSettings, ctx.workspace.id)
     decision = route(
@@ -116,6 +132,8 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
         usage: Usage | None = None
         used: ModelSpec | None = None
         error: ProviderError | None = None
+        if citations:
+            yield sse("citations", {"sources": citations})
         for attempt, spec in enumerate(chain):
             used, error = spec, None
             yield sse(
@@ -133,7 +151,7 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
             )
             try:
                 req = GenerateRequest(
-                    model_id=spec.id, messages=messages, system=SYSTEM_PROMPT, max_tokens=settings.max_output_tokens
+                    model_id=spec.id, messages=messages, system=system, max_tokens=settings.max_output_tokens
                 )
                 async for chunk in registry.provider_for(spec).stream(req):
                     if chunk.text:

@@ -62,3 +62,9 @@ async def current_context(
 
 
 ContextDep = Annotated[Context, Depends(current_context)]
+
+
+def require_role(ctx: Context, *roles: str) -> None:
+    """Server-side role check. Roles come from the verified membership row, never from the client."""
+    if ctx.role not in roles:
+        raise APIError(403, "forbidden_role", "Your role in this workspace does not allow this action")

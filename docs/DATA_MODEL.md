@@ -17,6 +17,13 @@ UUID primary keys, UTC `timestamptz`, foreign keys, indexes on `workspace_id` an
 
 The **model registry** (providers, models, capabilities, prices) is configuration (`apps/api/config/models.yaml`) in this slice; it moves to `providers`/`models` tables when the admin console edits it.
 
+## Added in migration `0002_files`
+| Table | Key fields |
+|---|---|
+| `knowledge_bases` | id, workspace_id, name, visibility (`workspace`/`private`), created_by, embedding_model, status |
+| `files` | id, workspace_id, knowledge_base_id, uploaded_by, filename, mime_type, size_bytes, checksum (sha256), storage_key, status, scan_status, error, page_count, chunk_count |
+| `document_chunks` | id, workspace_id, knowledge_base_id, file_id, seq, location (page/sheet/slide), chunk_text, embedding (pgvector) |
+
 ## Planned (from blueprint §10)
 `projects`, `tasks`, `task_steps`, `files`, `knowledge_bases`, `document_chunks (embedding vector)`, `subscriptions`, `approvals`, `feedback`.
 

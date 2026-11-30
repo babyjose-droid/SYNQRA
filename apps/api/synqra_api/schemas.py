@@ -52,6 +52,8 @@ class ChatIn(BaseModel):
     conversation_id: uuid.UUID | None = None
     mode: Literal["simple", "expert"] = "simple"
     model_preference: str | None = Field(default=None, max_length=120)
+    knowledge_base_ids: list[uuid.UUID] | None = Field(default=None, max_length=10)
+    file_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)
 
 
 class ConversationOut(BaseModel):
@@ -103,3 +105,34 @@ class UsageOut(BaseModel):
     balance: int
     events: list[UsageEventOut]
     ledger: list[LedgerOut]
+
+
+class KnowledgeBaseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    visibility: str
+    embedding_model: str
+    created_at: datetime
+
+
+class FileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    knowledge_base_id: uuid.UUID
+    filename: str
+    mime_type: str
+    size_bytes: int
+    status: str
+    scan_status: str
+    error: str | None
+    page_count: int
+    chunk_count: int
+    created_at: datetime
+
+
+class Citation(BaseModel):
+    n: int
+    file_id: uuid.UUID
+    filename: str
+    location: str

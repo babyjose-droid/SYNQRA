@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { StatusPill } from "@/components/AppShell";
+import Connectors from "@/components/Connectors";
 import { ApiError, api, type FileItem } from "@/lib/api";
 
 const ACCEPT = ".pdf,.docx,.xlsx,.pptx,.csv,.txt,.md";
@@ -39,11 +40,12 @@ export default function FilesPage() {
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); void add(e.dataTransfer.files); }}>
         <b>Drop files here or click to browse</b>
-        <p className="mute" style={{ margin: "6px 0 0" }}>Scanned images need OCR, which is coming later.</p>
+        <p className="mute" style={{ margin: "6px 0 0" }}>Scanned PDFs are read with OCR when it is enabled for your deployment.</p>
         <input id="fi" type="file" multiple accept={ACCEPT} style={{ position: "absolute", left: -9999 }}
           onChange={(e) => void add(e.target.files)} />
       </label>
       {error && <p className="err" role="alert">{error}</p>}
+      <Connectors onImported={() => void load()} />
       <div className="card scroll" style={{ marginTop: 16 }}>
         <table>
           <thead><tr><th>File</th><th>Status</th><th className="n">Size</th><th className="n">Sections</th><th className="n">Chunks</th><th /></tr></thead>

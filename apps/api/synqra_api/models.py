@@ -417,3 +417,26 @@ class ProductFeedback(Base):
     page: Mapped[str | None] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(20), default="new", nullable=False)  # new | triaged | done
     created_at: Mapped[datetime] = _created()
+
+
+class ConnectorSource(Base):
+    """A document imported from a connected app (Drive file, OneDrive/SharePoint file, Notion page) and kept in sync."""
+
+    __tablename__ = "connector_sources"
+    __table_args__ = (
+        Index("uq_connector_src", "workspace_id", "provider", "external_id", unique=True),
+        Index("ix_connector_ws", "workspace_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = _id()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(300), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    knowledge_base_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("knowledge_bases.id"), nullable=False)
+    file_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("files.id"))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="queued", nullable=False)  # queued|synced|error
+    error: Mapped[str | None] = mapped_column(String(300))
+    remote_modified: Mapped[str | None] = mapped_column(String(40))
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()

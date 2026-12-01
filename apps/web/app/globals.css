@@ -127,3 +127,5 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
 .cmp { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
 @media (max-width: 900px) { .cols-2 { grid-template-columns: 1fr; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+button.link { background: none; border: 0; padding: 4px 2px; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
+button.link:disabled { color: var(--ink); cursor: default; font-weight: 600; }

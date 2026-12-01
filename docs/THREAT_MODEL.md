@@ -36,3 +36,14 @@ Automated cross-tenant tests; secret scan; dependency scan; admin MFA; prompt-in
 | Prompt injection steering a send | Recipient/channel are shown and editable at approval; the model never holds tokens; the action executor is fixed code |
 | Spreadsheet formula injection in audit export | Cells starting with `= + - @` are prefixed with `'` |
 | Duplicate task charges on client retry | Optional `Idempotency-Key` on task creation, unique per workspace |
+
+## Phase 3 additions
+| Threat | Mitigation |
+|---|---|
+| Over-broad access to a customer's Drive/OneDrive/Notion | Delegated read-only scopes; only items a member explicitly imports are copied; Notion limited to pages the user shares at consent |
+| Path/URL injection via connector item IDs | Graph IDs must be `driveId!itemId` without `/`; Drive query strings escaped; IDs length-limited |
+| Oversized or malicious imported files | Same pipeline as uploads: size cap enforced while streaming, type/content validation, malware scan |
+| Connector token used across tenants | Tokens looked up by the server-verified workspace; sources are RLS tenant rows; cross-tenant tests |
+| Analytics leaking customer content | Event names and properties allow-listed; no text, file names or emails; events are tenant rows |
+| Log injection / spoofed trace IDs | Incoming `X-Request-Id` accepted only if it matches `[A-Za-z0-9._-]{8,64}` |
+| Feedback containing secrets | UI warns users; feedback visible only to platform admins |

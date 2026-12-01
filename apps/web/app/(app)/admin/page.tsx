@@ -88,10 +88,14 @@ export default function AdminPage() {
         </div>
       </div>
       <div className="card" style={{ marginTop: 16 }}><h3>Integrations</h3>
-        <p className="mute" style={{ fontSize: 13 }}>Agents send email or post to Slack only after a person approves each action.</p>
-        {integrations.map((i) => (
-          <div key={i.provider} className="row" style={{ margin: "10px 0", fontSize: 14 }}>
-            <b style={{ minWidth: 70 }}>{i.name}</b>
+        <p className="mute" style={{ fontSize: 13 }}>Agents send email or post to Slack only after a person approves each action.
+          Document apps are read-only: members choose what to import on the Files page.</p>
+        {integrations.map((i, idx) => (<div key={i.provider}>
+          {(idx === 0 || integrations[idx - 1].kind !== i.kind) &&
+            <h4 className="mute" style={{ margin: "14px 0 4px", fontSize: 12.5, textTransform: "uppercase", letterSpacing: ".04em" }}>
+              {i.kind === "action" ? "Agent actions" : "Documents"}</h4>}
+          <div className="row" style={{ margin: "10px 0", fontSize: 14 }}>
+            <b style={{ minWidth: 170 }}>{i.name}</b>
             <span className={`chip ${i.status === "connected" ? "g" : i.status === "error" ? "r" : ""}`}>{i.status.replace("_", " ")}</span>
             {i.account && <span className="mute">{i.account}</span>}
             <span className="spacer" />
@@ -99,7 +103,7 @@ export default function AdminPage() {
               ? <button className="btn" onClick={() => void disconnect(i.provider)}>Disconnect</button>
               : <button className="btn pri" disabled={!i.available} title={i.available ? undefined : "Not configured on this deployment yet"}
                   onClick={() => void connect(i.provider)}>{i.status === "error" ? "Reconnect" : "Connect"}</button>}
-          </div>))}
+          </div></div>))}
       </div>
       <div className="card scroll" style={{ marginTop: 16 }}>
         <div className="row"><h3>Audit log</h3><span className="spacer" />

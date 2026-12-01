@@ -33,7 +33,7 @@ Confirm the SNS email subscription you receive.
 
 ## Add your keys (never in git or Terraform)
 In **Secrets Manager → `synqra-dev/app`**, edit the JSON and fill in what you have:
-`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `TAVILY_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and for integrations `INTEGRATIONS_ENCRYPTION_KEY` (generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`), `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Leave a key as an empty string if you don't have it yet — that feature simply shows as unavailable. `JWT_SECRET` is generated for you. Then, in `apps/api/config/models.yaml`, set the current model IDs and enable the providers you added (verify IDs, prices and data-processing terms with each provider first).
+`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `TAVILY_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and for integrations `INTEGRATIONS_ENCRYPTION_KEY` (generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`), `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and for document connectors `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET`. Leave a key as an empty string if you don't have it yet — that feature simply shows as unavailable. `JWT_SECRET` is generated for you. Then, in `apps/api/config/models.yaml`, set the current model IDs and enable the providers you added (verify IDs, prices and data-processing terms with each provider first).
 
 ## Deploy the application
 1. In GitHub → Settings → Environments, create `dev` (add yourself as a required reviewer) and set these **variables** from `terraform output`:
@@ -44,7 +44,10 @@ In **Secrets Manager → `synqra-dev/app`**, edit the JSON and fill in what you 
 5. **Email (SES)**: if `route53_zone_id` is empty, add the `ses_dkim_records` CNAMEs from `terraform output` to DNS. New SES accounts are in the sandbox (can only email verified addresses): request production access in the SES console before inviting real users. Until then invites still work via the copyable link.
 6. **Slack app** (api.slack.com/apps): bot scopes `chat:write`, `chat:write.public`; redirect URL `https://<api-domain>/v1/integrations/slack/callback`.
 7. **Google (Gmail)**: in Google Cloud, create an OAuth web client with redirect URI `https://<api-domain>/v1/integrations/google/callback` and scope `gmail.send`. Gmail send is a restricted scope: Google verification is needed before customers outside your organisation can connect.
-8. Razorpay: add a webhook to `https://<api-domain>/v1/billing/webhooks/razorpay` for `payment.captured` with the same secret you stored.
+8. **Google Drive** uses the same Google OAuth client: add redirect URI `https://<api-domain>/v1/integrations/gdrive/callback` and the `drive.readonly` scope. It is a restricted scope: Google requires verification (and a security assessment) before external customers can connect.
+9. **Microsoft (OneDrive & SharePoint)**: register an app in Microsoft Entra ID (multi-tenant + personal accounts), redirect URI `https://<api-domain>/v1/integrations/microsoft/callback`, delegated permissions `User.Read`, `Files.Read.All`, `Sites.Read.All`, `offline_access`. Many company tenants require an admin to consent once.
+10. **Notion**: create a public integration (read content only), redirect URI `https://<api-domain>/v1/integrations/notion/callback`.
+11. Razorpay: add a webhook to `https://<api-domain>/v1/billing/webhooks/razorpay` for `payment.captured` with the same secret you stored.
 
 ## Environments
 `envs/dev.tfvars`, `envs/staging.tfvars` (2 API tasks, mirrors prod topology at lower size) and `envs/prod.tfvars`, each with its own state file. Recommended flow: dev → staging (load test, see `loadtest/README.md`) → prod.

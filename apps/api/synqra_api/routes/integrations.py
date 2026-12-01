@@ -16,14 +16,22 @@ from ..integrations.secrets import seal, unseal
 from ..models import AuditLog, Integration, WorkspaceMember, utcnow
 
 router = APIRouter(prefix="/v1/integrations", tags=["integrations"])
-Provider = Literal["slack", "google"]
-LABELS = {"slack": "Slack", "google": "Gmail"}
+Provider = Literal["slack", "google", "gdrive", "microsoft", "notion"]
+LABELS = {
+    "slack": "Slack",
+    "google": "Gmail",
+    "gdrive": "Google Drive",
+    "microsoft": "OneDrive & SharePoint",
+    "notion": "Notion",
+}
+KIND = {"slack": "action", "google": "action", "gdrive": "documents", "microsoft": "documents", "notion": "documents"}
 
 
 def _out(provider: str, row: Integration | None) -> dict[str, Any]:
     return {
         "provider": provider,
         "name": LABELS[provider],
+        "kind": KIND[provider],
         "available": oauth.configured(provider),
         "status": row.status if row else "not_connected",
         "account": row.account_label if row else None,

@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     slack_client_secret: str | None = None
     google_client_id: str | None = None
     google_client_secret: str | None = None
+    microsoft_client_id: str | None = None
+    microsoft_client_secret: str | None = None
+    notion_client_id: str | None = None
+    notion_client_secret: str | None = None
+    connector_sync_max_items: int = 500  # per workspace
 
     # OCR for scanned PDFs: "none" or "textract" (requires STORAGE_BACKEND=s3)
     log_format: str = "text"  # json in AWS

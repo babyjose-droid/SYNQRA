@@ -29,6 +29,7 @@ resource "aws_scheduler_schedule" "jobs" {
   for_each = {
     "retention-sweep" = { kind = "retention.sweep", cron = "cron(30 21 * * ? *)" } # 03:00 IST
     "billing-renew"   = { kind = "billing.renew", cron = "cron(0 22 * * ? *)" }    # 03:30 IST
+    "connectors-sync" = { kind = "connectors.sync", cron = "cron(0 20 * * ? *)" }  # 01:30 IST
   }
   name = "${local.name}-${each.key}"
   flexible_time_window {

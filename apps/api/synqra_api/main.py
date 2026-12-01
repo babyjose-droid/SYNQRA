@@ -8,7 +8,21 @@ from . import (
 from .config import get_settings
 from .errors import APIError, api_error_handler
 from .observability import RequestContextMiddleware, configure_logging
-from .routes import admin, auth, billing, chat, files, health, integrations, onboarding, studio, tasks, usage, workspaces
+from .routes import (
+    admin,
+    auth,
+    billing,
+    chat,
+    connectors,
+    files,
+    health,
+    integrations,
+    onboarding,
+    studio,
+    tasks,
+    usage,
+    workspaces,
+)
 
 
 def create_app() -> FastAPI:
@@ -42,6 +56,7 @@ def create_app() -> FastAPI:
         workspaces.router,
         admin.router,
         integrations.router,
+        connectors.router,
         onboarding.router,
     ):
         app.include_router(r)

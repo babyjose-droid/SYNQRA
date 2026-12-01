@@ -47,8 +47,12 @@ export type Asset = { id: string; kind: string; name: string; mime_type: string;
 export type Plan = { id: string; name: string; price: number | null; monthly_credits: number | null; seats: number | null; features: string[] };
 export type Member = { user_id: string; email: string; display_name: string; role: string; monthly_credit_cap: number | null };
 
-export type Integration = { provider: string; name: string; available: boolean; status: string; account: string | null;
-  connected_at: string | null };
+export type Integration = { provider: string; name: string; kind: "action" | "documents"; available: boolean; status: string;
+  account: string | null; connected_at: string | null };
+export type ConnectorItem = { id: string; name: string; kind: "folder" | "file" | "page"; modified: string | null;
+  size: number | null; importable: boolean; note: string | null };
+export type ConnectorSource = { id: string; provider: string; name: string; status: string; error: string | null;
+  file_id: string | null; last_synced_at: string | null };
 
 export type OnboardingStep = { id: string; title: string; done: boolean; href: string };
 export type Onboarding = { steps: OnboardingStep[]; completed: number; total: number; dismissed: boolean; show: boolean };
@@ -190,6 +194,18 @@ export const api = {
   integrations: () => request<{ data: Integration[] }>("/v1/integrations").then((r) => r.data),
   connectIntegration: (provider: string) => post<{ authorize_url: string }>(`/v1/integrations/${provider}/connect`),
   disconnectIntegration: (provider: string) => request<{ status: string }>(`/v1/integrations/${provider}`, { method: "DELETE" }),
+  // document connectors
+  browseConnector: (provider: string, folder?: string, q?: string) => {
+    const p = new URLSearchParams();
+    if (folder) p.set("folder", folder);
+    if (q) p.set("q", q);
+    return request<{ items: ConnectorItem[] }>(`/v1/connectors/${provider}/browse?${p}`).then((r) => r.items);
+  },
+  importFromConnector: (provider: string, items: { id: string; name: string }[]) =>
+    post<{ queued: number }>(`/v1/connectors/${provider}/import`, { items }),
+  connectorSources: () => request<ConnectorSource[]>("/v1/connectors/sources"),
+  resyncSource: (id: string) => post<ConnectorSource>(`/v1/connectors/sources/${id}/sync`),
+  removeSource: (id: string) => request<void>(`/v1/connectors/sources/${id}`, { method: "DELETE" }),
   // onboarding & feedback
   onboarding: () => request<Onboarding>("/v1/onboarding"),
   loadSample: () => post<{ file_id: string; status: string; created: boolean }>("/v1/onboarding/sample"),

@@ -1,8 +1,11 @@
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
+from sqlalchemy import Connection, event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Session
 
 from .config import get_settings
 
@@ -42,3 +45,32 @@ async def session_scope() -> AsyncIterator[AsyncSession]:
     assert _sessionmaker is not None
     async with _sessionmaker() as session:
         yield session
+
+
+# ---- Row-level security (PostgreSQL) ----
+# Tenant tables carry a FORCE'd RLS policy keyed on the transaction-local setting app.workspace_id.
+# Once a request has a verified workspace context, every transaction is pinned to that workspace, so a
+# missing WHERE clause can't read or write another tenant's rows. Work with no bound workspace
+# (auth, webhooks, workers, platform admin) is unrestricted at the database layer and relies on
+# explicit filters, as before.
+_WS_KEY = "rls_workspace_id"
+
+
+def _pin(session: Session, conn: Connection) -> None:
+    ws = session.info.get(_WS_KEY)
+    if ws is not None and conn.dialect.name == "postgresql":
+        conn.execute(text("SELECT set_config('app.workspace_id', :ws, true)"), {"ws": str(ws)})
+
+
+@event.listens_for(Session, "after_begin")
+def _after_begin(session: Session, transaction: Any, connection: Connection) -> None:
+    _pin(session, connection)
+
+
+async def bind_workspace(session: AsyncSession, workspace_id: uuid.UUID | None) -> None:
+    """Pin (or unpin, with None) this session's transactions to one workspace."""
+    session.sync_session.info[_WS_KEY] = workspace_id
+    if session.in_transaction():
+        conn = await session.connection()
+        if conn.dialect.name == "postgresql":
+            await conn.execute(text("SELECT set_config('app.workspace_id', :ws, true)"), {"ws": str(workspace_id or "")})

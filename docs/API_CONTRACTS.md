@@ -61,9 +61,10 @@ event: error   data: {"code","message"}
 | Teams | `POST /v1/workspaces`, `GET /v1/workspace/members`, `PATCH/DELETE /v1/workspace/members/{user_id}`, `POST /v1/workspace/invites`, `POST /v1/invites/accept` |
 | Admin (workspace) | `GET /v1/admin/workspace/usage`, `GET /v1/admin/workspace/audit`, `GET/PATCH /v1/admin/workspace/settings` |
 | Admin (platform) | `GET /v1/admin/platform/providers`, `GET /v1/admin/platform/tenants` (platform admins only) |
+| Phase 2 | `POST /v1/tasks` accepts an optional `Idempotency-Key` (a retry returns the original task with 200); `GET /v1/admin/workspace/audit.csv?days=90`; `GET /v1/admin/platform/outbox`; integrations: `GET /v1/integrations`, `POST /v1/integrations/{slack|google}/connect` → `{authorize_url}`, `GET /v1/integrations/{provider}/callback` (browser redirect, signed state), `DELETE /v1/integrations/{provider}`; invites return `email_status` and `accept_url` only when the email was not sent |
 | Account (DPDP) | `GET /v1/me/export`, `POST /v1/me/delete` (`email, password, confirm: "DELETE"`) |
 
 Additional error codes: `plan_upgrade_required` (403), `member_cap_reached` (402), `seat_limit` (402), `last_owner` (409), `invalid_signature` (400), `task_finished`/`invalid_state`/`already_decided` (409).
 
 ## Endpoints (planned)
-`POST /v1/tasks`, `GET /v1/tasks/{id}`, `POST /v1/tasks/{id}/approve`, `POST /v1/files/presign`, `POST /v1/knowledge-bases`, `POST /v1/knowledge-bases/{id}/query`, `POST /v1/billing/checkout`, `GET /v1/admin/providers`. Payment, task creation and tool execution will require `Idempotency-Key`.
+`POST /v1/files/presign`, `POST /v1/knowledge-bases/{id}/query`.

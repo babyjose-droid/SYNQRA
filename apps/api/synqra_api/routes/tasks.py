@@ -2,11 +2,12 @@
 
 import re
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Header, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from ..billing import current_balance
 from ..billing.plans import check_member_cap, require_feature
@@ -55,8 +56,22 @@ def _summary(t: Task) -> dict[str, Any]:
 
 
 @router.post("/tasks", status_code=201)
-async def create_task(body: TaskIn, session: SessionDep, ctx: ContextDep) -> dict[str, Any]:
+async def create_task(
+    body: TaskIn,
+    session: SessionDep,
+    ctx: ContextDep,
+    response: Response,
+    idempotency_key: Annotated[str | None, Header(min_length=8, max_length=80)] = None,
+) -> dict[str, Any]:
+    """Start a task. With an Idempotency-Key, a retried request returns the original task (no double charge)."""
     require_role(ctx, "owner", "admin", "member")
+    if idempotency_key:
+        prior = await session.scalar(
+            select(Task).where(Task.workspace_id == ctx.workspace.id, Task.idempotency_key == idempotency_key)
+        )
+        if prior is not None:
+            response.status_code = 200
+            return _summary(prior)
     await check_rate_limit(f"task:{ctx.user.id}", limit=20)
     await check_member_cap(session, ctx.workspace.id, ctx.user.id)
     if await current_balance(session, ctx.workspace.id) < 100:
@@ -81,6 +96,7 @@ async def create_task(body: TaskIn, session: SessionDep, ctx: ContextDep) -> dic
 
         require_feature(ctx.workspace.plan_id, "agents")
         task = await create_agent_task(session, ctx, body.input, body.title, body.budget_cap)
+    task.idempotency_key = idempotency_key
     session.add(
         AuditLog(
             workspace_id=ctx.workspace.id,
@@ -91,7 +107,18 @@ async def create_task(body: TaskIn, session: SessionDep, ctx: ContextDep) -> dic
             metadata_json={"type": body.task_type},
         )
     )
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError:
+        # a concurrent retry with the same Idempotency-Key won the race
+        await session.rollback()
+        prior = await session.scalar(
+            select(Task).where(Task.workspace_id == ctx.workspace.id, Task.idempotency_key == idempotency_key)
+        )
+        if prior is None:
+            raise
+        response.status_code = 200
+        return _summary(prior)
     await enqueue(RUNNERS[task.task_type], {"task_id": str(task.id)})
     await session.refresh(task)
     return _summary(task)

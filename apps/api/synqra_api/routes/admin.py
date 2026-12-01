@@ -1,9 +1,12 @@
 """Admin APIs. /v1/admin/workspace/* for workspace owners/admins; /v1/admin/platform/* for SYNQRA operators."""
 
+import csv
+import io
+import json
 from datetime import timedelta
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import case, func, or_, select
 
@@ -76,6 +79,61 @@ async def workspace_audit(
         }
         for a, email in rows
     ]
+
+
+def _csv_cell(v: object) -> str:
+    """Neutralise spreadsheet formula injection in exported cells."""
+    text = "" if v is None else str(v)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+@router.get("/workspace/audit.csv")
+async def workspace_audit_csv(session: SessionDep, ctx: ContextDep, days: int = 90) -> Response:
+    """Audit log export for compliance reviews (owners/admins; up to 50,000 rows)."""
+    require_role(ctx, "owner", "admin")
+    since = utcnow() - timedelta(days=max(1, min(days, 3650)))
+    rows = (
+        await session.execute(
+            select(AuditLog, User.email)
+            .outerjoin(User, User.id == AuditLog.actor_id)
+            .where(AuditLog.workspace_id == ctx.workspace.id, AuditLog.created_at >= since)
+            .order_by(AuditLog.created_at.desc())
+            .limit(50_000)
+        )
+    ).all()
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["at", "actor", "action", "resource_type", "resource_id", "metadata"])
+    for a, email in rows:
+        w.writerow(
+            [
+                _csv_cell(x)
+                for x in (
+                    a.created_at.isoformat(),
+                    email or "system",
+                    a.action,
+                    a.resource_type,
+                    a.resource_id,
+                    json.dumps(a.metadata_json, default=str),
+                )
+            ]
+        )
+    session.add(
+        AuditLog(
+            workspace_id=ctx.workspace.id,
+            actor_id=ctx.user.id,
+            action="audit.export",
+            resource_type="workspace",
+            resource_id=str(ctx.workspace.id),
+            metadata_json={"rows": len(rows)},
+        )
+    )
+    await session.commit()
+    return Response(
+        buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="synqra-audit.csv"', "Cache-Control": "no-store"},
+    )
 
 
 class SettingsPatch(BaseModel):

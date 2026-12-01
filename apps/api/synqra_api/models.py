@@ -205,7 +205,10 @@ class Task(Base):
     """A long-running unit of work (research, agent run). Durable state lives here and in task_steps."""
 
     __tablename__ = "tasks"
-    __table_args__ = (Index("ix_tasks_ws_created", "workspace_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_tasks_ws_created", "workspace_id", "created_at"),
+        Index("uq_tasks_idem", "workspace_id", "idempotency_key", unique=True),
+    )
     id: Mapped[uuid.UUID] = _id()
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), nullable=False)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
@@ -218,6 +221,7 @@ class Task(Base):
     budget_cap: Mapped[int] = mapped_column(Integer, nullable=False)
     credits_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error: Mapped[str | None] = mapped_column(String(300))
+    idempotency_key: Mapped[str | None] = mapped_column(String(80))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 

@@ -47,6 +47,9 @@ export type Asset = { id: string; kind: string; name: string; mime_type: string;
 export type Plan = { id: string; name: string; price: number | null; monthly_credits: number | null; seats: number | null; features: string[] };
 export type Member = { user_id: string; email: string; display_name: string; role: string; monthly_credit_cap: number | null };
 
+export type Integration = { provider: string; name: string; available: boolean; status: string; account: string | null;
+  connected_at: string | null };
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
@@ -166,7 +169,7 @@ export const api = {
   updateMember: (userId: string, body: { role?: string; monthly_credit_cap?: number; clear_cap?: boolean }) =>
     patch<{ status: string }>(`/v1/workspace/members/${userId}`, body),
   removeMember: (userId: string) => request<void>(`/v1/workspace/members/${userId}`, { method: "DELETE" }),
-  invite: (email: string, role: string) => post<{ accept_url: string }>("/v1/workspace/invites", { email, role }),
+  invite: (email: string, role: string) => post<{ email_status: string; accept_url?: string }>("/v1/workspace/invites", { email, role }),
   acceptInvite: (token: string) => post<{ workspace_id: string; role: string }>("/v1/invites/accept", { token }),
   // admin
   adminUsage: () => request<{ balance: number; by_model: { model_id: string; provider: string; requests: number; credits: number; avg_latency_ms: number }[];
@@ -176,6 +179,9 @@ export const api = {
   adminSettings: () => request<{ retention_days: number; allowed_providers: string[] | null; providers_available: string[];
     policy: { monthly_budget_credits?: number } }>("/v1/admin/workspace/settings"),
   patchSettings: (body: Record<string, unknown>) => patch<unknown>("/v1/admin/workspace/settings", body),
+  integrations: () => request<{ data: Integration[] }>("/v1/integrations").then((r) => r.data),
+  connectIntegration: (provider: string) => post<{ authorize_url: string }>(`/v1/integrations/${provider}/connect`),
+  disconnectIntegration: (provider: string) => request<{ status: string }>(`/v1/integrations/${provider}`, { method: "DELETE" }),
   // account
   exportData: () => request<unknown>("/v1/me/export"),
   deleteAccount: (email: string, password: string) =>

@@ -84,6 +84,16 @@ data "aws_iam_policy_document" "task" {
     actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
     resources = [aws_kms_key.main.arn]
   }
+  statement {
+    sid       = "Email"
+    actions   = ["ses:SendEmail"]
+    resources = [aws_sesv2_email_identity.main.arn]
+  }
+  statement {
+    sid       = "Ocr"
+    actions   = ["textract:DetectDocumentText", "textract:StartDocumentTextDetection", "textract:GetDocumentTextDetection"]
+    resources = ["*"] # Textract does not support resource-level permissions
+  }
 }
 
 resource "aws_iam_role_policy" "task" {

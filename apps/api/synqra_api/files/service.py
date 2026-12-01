@@ -6,12 +6,13 @@ import uuid
 from sqlalchemy import delete
 
 from ..billing import post_ledger
-from ..db import session_scope
+from ..db import bind_workspace, session_scope
 from ..jobs import job
 from ..models import DocumentChunk, File, KnowledgeBase, UsageEvent
 from ..providers import get_registry
 from ..providers.base import estimate_tokens
 from ..storage import get_storage
+from . import ocr
 from .extract import chunk, extract
 from .scan import scan
 
@@ -26,6 +27,7 @@ async def process_file(payload: dict[str, str]) -> None:
         f = await s.get(File, file_id)
         if f is None:
             return
+        await bind_workspace(s, f.workspace_id)
         kb = await s.get(KnowledgeBase, f.knowledge_base_id)
         assert kb is not None
         try:
@@ -42,9 +44,11 @@ async def process_file(payload: dict[str, str]) -> None:
 
             ext = f.filename[f.filename.rfind(".") :].lower()
             sections = extract(ext, data)
+            if ocr.needs_ocr(ext, sections) and ocr.enabled():
+                sections = await ocr.run_ocr(f.storage_key)
             pieces = chunk(sections)
             if not pieces:
-                f.status, f.error = "failed", "No readable text found (scanned images need OCR, coming later)"
+                f.status, f.error = "failed", "No readable text found in this file"
                 await s.commit()
                 return
 

@@ -35,6 +35,11 @@ variable "api_domain" {
   type        = string
 }
 
+variable "email_domain" {
+  description = "Domain verified in SES for transactional email (no-reply@<domain>), e.g. synqra.ai"
+  type        = string
+}
+
 variable "certificate_arn" {
   description = "ACM certificate in this region covering app_domain and api_domain"
   type        = string

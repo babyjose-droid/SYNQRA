@@ -43,6 +43,7 @@ The **model registry** (providers, models, capabilities, prices) is configuratio
 
 ## Isolation
 - Application: every query filters by the server-verified `workspace_id`.
-- Database (planned): PostgreSQL RLS using `SET LOCAL app.workspace_id`, with pool-reset tests.
+- Database: PostgreSQL RLS (`FORCE`) on every table with `workspace_id`. The API sets `app.workspace_id` with `set_config(..., true)` (transaction-local, so pooled connections can't leak it) once the workspace is verified, and re-applies it on every new transaction. Unbound work (auth, webhooks, workers before loading a task, platform admin) is unrestricted at the DB layer and relies on explicit filters. `tests/test_rls.py` fails if a new tenant table has no policy.
+- New tables (0005): `email_outbox` (every email sent or stored), `integrations` (encrypted OAuth tokens per workspace/provider); `tasks.idempotency_key`.
 - Storage: S3 prefix `env/tenant/<workspace_id>/…`; vector search filters by workspace and ACL before ranking.
 - High-volume `usage_events` and `audit_logs` to be partitioned by month when needed.

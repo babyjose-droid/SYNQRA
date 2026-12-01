@@ -15,7 +15,7 @@ from .. import llm
 from ..billing import cost_credits, current_balance, estimate_credits, post_ledger
 from ..billing.plans import check_member_cap, require_feature
 from ..config import get_settings
-from ..db import session_scope
+from ..db import bind_workspace, session_scope
 from ..deps import ContextDep, SessionDep
 from ..errors import APIError
 from ..files.retrieval import build_context, search
@@ -179,6 +179,7 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
         outcome = "ok" if error is None else ("partial" if text else "error")
 
         async with session_scope() as s:
+            await bind_workspace(s, ws_id)
             msg_id = None
             if text:
                 msg = Message(

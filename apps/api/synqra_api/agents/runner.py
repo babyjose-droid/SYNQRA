@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..billing import current_balance, post_ledger
 from ..config import API_ROOT
-from ..db import session_scope
+from ..db import bind_workspace, session_scope
 from ..deps import Context
 from ..errors import APIError
 from ..files.retrieval import search as kb_search
@@ -309,6 +309,7 @@ async def run_agent(payload: dict[str, str]) -> None:
         task = await s.get(Task, task_id)
         if task is None or task.status not in ("queued", "running"):
             return
+        await bind_workspace(s, task.workspace_id)
         task.status = "running"
         await s.commit()
         steps = await get_steps(s, task.id)

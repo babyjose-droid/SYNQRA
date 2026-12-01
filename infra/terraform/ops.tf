@@ -76,6 +76,23 @@ locals {
       namespace = "AWS/RDS", metric = "CPUUtilization", stat = "Average", threshold = 80, lower = false
       dims      = tomap({ DBInstanceIdentifier = aws_db_instance.main.identifier })
     }
+    # Application metrics (CloudWatch Embedded Metric Format, namespace SYNQRA)
+    "api-5xx-app" = {
+      namespace = "SYNQRA", metric = "ServerErrors", stat = "Sum", threshold = 10, lower = false
+      dims      = tomap({ Service = "api" })
+    }
+    "provider-errors" = {
+      namespace = "SYNQRA", metric = "ProviderErrors", stat = "Sum", threshold = 25, lower = false
+      dims      = tomap({ Service = "api" })
+    }
+    "provider-circuit-open" = {
+      namespace = "SYNQRA", metric = "CircuitOpened", stat = "Sum", threshold = 0, lower = false
+      dims      = tomap({ Service = "api" })
+    }
+    "job-failures" = {
+      namespace = "SYNQRA", metric = "JobFailures", stat = "Sum", threshold = 5, lower = false
+      dims      = tomap({ Service = "worker" })
+    }
     "db-free-storage" = {
       namespace = "AWS/RDS", metric = "FreeStorageSpace", stat = "Minimum", threshold = 10737418240, lower = true
       dims      = tomap({ DBInstanceIdentifier = aws_db_instance.main.identifier })
@@ -200,4 +217,29 @@ data "aws_iam_policy_document" "deploy" {
 resource "aws_iam_role_policy" "deploy" {
   role   = aws_iam_role.deploy.id
   policy = data.aws_iam_policy_document.deploy.json
+}
+
+locals {
+  dashboard_widgets = [
+    { title = "API latency p95 (ms)", metrics = [["SYNQRA", "RequestLatency", "Service", "api", { stat = "p95" }]] },
+    { title = "Errors", metrics = [["SYNQRA", "ServerErrors", "Service", "api"], ["SYNQRA", "ProviderErrors", "Service", "api"], ["SYNQRA", "JobFailures", "Service", "worker"]] },
+    { title = "Model latency p95 (ms)", metrics = [["SYNQRA", "ProviderLatency", "Service", "api", { stat = "p95" }], ["SYNQRA", "ProviderLatency", "Service", "worker", { stat = "p95" }]] },
+    { title = "Jobs", metrics = [["SYNQRA", "JobDuration", "Service", "worker", { stat = "p95" }], ["AWS/SQS", "ApproximateAgeOfOldestMessage", "QueueName", aws_sqs_queue.jobs.name, { stat = "Maximum" }]] },
+    { title = "Load balancer", metrics = [["AWS/ApplicationELB", "RequestCount", "LoadBalancer", aws_lb.main.arn_suffix], ["AWS/ApplicationELB", "HTTPCode_Target_5XX_Count", "LoadBalancer", aws_lb.main.arn_suffix]] },
+    { title = "Database", metrics = [["AWS/RDS", "CPUUtilization", "DBInstanceIdentifier", aws_db_instance.main.identifier], ["AWS/RDS", "DatabaseConnections", "DBInstanceIdentifier", aws_db_instance.main.identifier]] },
+  ]
+}
+
+resource "aws_cloudwatch_dashboard" "main" {
+  dashboard_name = local.name
+  dashboard_body = jsonencode({
+    widgets = [for i, w in local.dashboard_widgets : {
+      type       = "metric"
+      x          = (i % 2) * 12
+      y          = floor(i / 2) * 6
+      width      = 12
+      height     = 6
+      properties = { title = w.title, region = var.region, period = 300, stat = "Sum", view = "timeSeries", metrics = w.metrics }
+    }]
+  })
 }

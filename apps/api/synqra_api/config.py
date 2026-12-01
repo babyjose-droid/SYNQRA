@@ -73,6 +73,8 @@ class Settings(BaseSettings):
     google_client_secret: str | None = None
 
     # OCR for scanned PDFs: "none" or "textract" (requires STORAGE_BACKEND=s3)
+    log_format: str = "text"  # json in AWS
+    log_level: str = "INFO"
     ocr_backend: str = "none"
 
     anthropic_api_key: str | None = None

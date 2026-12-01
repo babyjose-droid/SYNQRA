@@ -4,10 +4,12 @@
 import asyncio
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from .config import get_settings
+from .observability import metric
 
 log = logging.getLogger("synqra.jobs")
 Handler = Callable[[dict[str, Any]], Awaitable[None]]
@@ -27,9 +29,12 @@ async def run_job(kind: str, payload: dict[str, Any]) -> None:
     handler = _handlers.get(kind)
     if handler is None:
         raise KeyError(f"no handler for job kind {kind!r}")
+    started = time.monotonic()
     try:
         await handler(payload)
+        metric("JobDuration", round((time.monotonic() - started) * 1000, 1), "Milliseconds", Job=kind)
     except Exception:  # job failures are recorded by handlers; never crash the caller
+        metric("JobFailures", 1, Job=kind)
         log.exception("job %s failed", kind)
 
 

@@ -11,6 +11,7 @@ from .config import get_settings
 from .models import TenantSettings, UsageEvent
 from .providers import ChatMessage, GenerateRequest, ProviderError, Usage, get_registry
 from .providers.base import estimate_tokens
+from .routing import health as provider_health
 from .routing import route
 
 
@@ -82,10 +83,12 @@ async def generate(
                 if chunk.usage:
                     usage = chunk.usage
         except ProviderError as exc:
+            provider_health.record_failure(spec.provider, spec.id, exc.retryable)
             last_error = exc
             if parts or not exc.retryable:
                 break
             continue
+        provider_health.record_success(spec.provider, spec.id, (time.monotonic() - started) * 1000)
         text = "".join(parts)
         if usage is None or usage.input_tokens + usage.output_tokens == 0:
             usage = Usage(input_est, estimate_tokens(text))

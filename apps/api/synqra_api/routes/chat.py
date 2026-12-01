@@ -24,6 +24,7 @@ from ..providers import ChatMessage, GenerateRequest, ProviderError, Usage, get_
 from ..providers.base import estimate_tokens
 from ..providers.registry import ModelSpec
 from ..ratelimit import check_rate_limit
+from ..routing import health as provider_health
 from ..routing import route
 from ..schemas import ChatIn, ConversationOut, MessageOut, ModelOut
 
@@ -155,6 +156,7 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
                     "fallback_model_id": chain[attempt + 1].id if attempt + 1 < len(chain) else None,
                 },
             )
+            call_started = time.monotonic()
             try:
                 req = GenerateRequest(
                     model_id=spec.id, messages=messages, system=system, max_tokens=settings.max_output_tokens
@@ -165,8 +167,10 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
                         yield sse("token", {"text": chunk.text})
                     if chunk.usage:
                         usage = chunk.usage
+                provider_health.record_success(spec.provider, spec.id, (time.monotonic() - call_started) * 1000)
                 break
             except ProviderError as exc:
+                provider_health.record_failure(spec.provider, spec.id, exc.retryable)
                 error = exc
                 if text_parts or not exc.retryable:
                     break  # never silently switch models mid-answer

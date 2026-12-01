@@ -36,6 +36,7 @@ locals {
     { name = "EMAIL_BACKEND", value = "ses" },
     { name = "EMAIL_FROM", value = "SYNQRA <no-reply@${var.email_domain}>" },
     { name = "OCR_BACKEND", value = "textract" },
+    { name = "LOG_FORMAT", value = "json" },
   ]
   api_secrets = concat(
     [
@@ -171,6 +172,12 @@ resource "aws_ecs_service" "api" {
   deployment_circuit_breaker {
     enable   = true
     rollback = true
+  }
+  # Roll a deployment back automatically if errors spike while it is in progress.
+  alarms {
+    enable      = true
+    rollback    = true
+    alarm_names = [aws_cloudwatch_metric_alarm.main["alb-5xx"].alarm_name, aws_cloudwatch_metric_alarm.main["api-5xx-app"].alarm_name]
   }
   lifecycle {
     ignore_changes = [task_definition, desired_count] # deployments and autoscaling own these

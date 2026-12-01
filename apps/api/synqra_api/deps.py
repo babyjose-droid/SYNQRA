@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .db import bind_workspace, get_session
 from .errors import APIError
 from .models import User, Workspace, WorkspaceMember
+from .observability import workspace_var
 from .security import decode_access_token
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -59,6 +60,7 @@ async def current_context(
     if row is None:
         raise APIError(403, "forbidden_workspace", "Not a member of this workspace")
     await bind_workspace(session, row[0].id)
+    workspace_var.set(str(row[0].id))
     return Context(user=user, workspace=row[0], role=row[1])
 
 

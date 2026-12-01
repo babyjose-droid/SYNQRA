@@ -10,7 +10,7 @@ Everything here is **code only**. Nothing has been applied. You (or your DevOps 
 | Compute | ECS Fargate cluster: `api` (autoscaling on CPU), `worker` (SQS jobs + ClamAV sidecar for malware scanning), `web` (Next.js), one-off `migrate` task |
 | Data | RDS PostgreSQL 16 (encrypted, forced SSL, RDS-managed password, backups; Multi-AZ in prod) with pgvector; ElastiCache Valkey (TLS, encrypted); S3 files bucket (private, SSE-KMS, versioned, TLS-only); SQS jobs queue + dead-letter queue |
 | Security | One KMS key (rotation on), Secrets Manager secret for app keys, least-privilege task roles, GitHub OIDC deploy role scoped to `repo:babyjose-droid/SYNQRA:environment:<env>` |
-| Operations | CloudWatch logs (30 days), alarms (5xx, p95 latency, queue age, DLQ, DB CPU/storage) → SNS email, AWS Budget alerts at 50/80/100%, EventBridge Scheduler for nightly retention sweep and plan renewals |
+| Operations | JSON logs with request IDs, CloudWatch dashboard (latency, errors, model latency, jobs, DB) from app metrics (Embedded Metric Format), CloudWatch logs (30 days), alarms (5xx, app errors, model-provider errors and circuit-breaker trips, job failures, p95 latency, queue age, DLQ, DB CPU/storage); API deployments roll back automatically if the 5xx alarms fire mid-deploy → SNS email, AWS Budget alerts at 50/80/100%, EventBridge Scheduler for nightly retention sweep and plan renewals |
 
 Approximate dev cost is dominated by NAT gateway, RDS and ALB; model-provider API costs are separate and usually larger. Use the AWS Pricing Calculator with your own numbers — this README is not a quote.
 
@@ -45,6 +45,12 @@ In **Secrets Manager → `synqra-dev/app`**, edit the JSON and fill in what you 
 6. **Slack app** (api.slack.com/apps): bot scopes `chat:write`, `chat:write.public`; redirect URL `https://<api-domain>/v1/integrations/slack/callback`.
 7. **Google (Gmail)**: in Google Cloud, create an OAuth web client with redirect URI `https://<api-domain>/v1/integrations/google/callback` and scope `gmail.send`. Gmail send is a restricted scope: Google verification is needed before customers outside your organisation can connect.
 8. Razorpay: add a webhook to `https://<api-domain>/v1/billing/webhooks/razorpay` for `payment.captured` with the same secret you stored.
+
+## Environments
+`envs/dev.tfvars`, `envs/staging.tfvars` (2 API tasks, mirrors prod topology at lower size) and `envs/prod.tfvars`, each with its own state file. Recommended flow: dev → staging (load test, see `loadtest/README.md`) → prod.
+
+## Checking real providers
+Actions → **Live provider smoke test** sends one tiny prompt (≤16 output tokens) to each enabled model using the environment's secrets — a few paise per run. Run it after adding or rotating keys or changing model IDs. Readiness: `GET /health/ready` (database + cache; lists providers in cool-down).
 
 ## Runbooks
 | Situation | What to do |

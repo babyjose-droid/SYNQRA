@@ -30,7 +30,7 @@ metrics_log = logging.getLogger("synqra.metrics")
 
 
 class JsonFormatter(logging.Formatter):
-    converter = time.gmtime
+    converter = time.gmtime  # type: ignore[assignment]
 
     def format(self, record: logging.LogRecord) -> str:
         out: dict[str, Any] = {

@@ -8,7 +8,7 @@ from fastapi import Depends, Header
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .db import get_session
+from .db import bind_workspace, get_session
 from .errors import APIError
 from .models import User, Workspace, WorkspaceMember
 from .security import decode_access_token
@@ -58,6 +58,7 @@ async def current_context(
     row = (await session.execute(query.limit(1))).first()
     if row is None:
         raise APIError(403, "forbidden_workspace", "Not a member of this workspace")
+    await bind_workspace(session, row[0].id)
     return Context(user=user, workspace=row[0], role=row[1])
 
 

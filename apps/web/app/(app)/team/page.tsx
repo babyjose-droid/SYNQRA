@@ -10,6 +10,7 @@ export default function TeamPage() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("member");
   const [link, setLink] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const admin = ["owner", "admin"].includes(workspace.role);
@@ -35,7 +36,7 @@ export default function TeamPage() {
           <button className="btn pri">Create</button>
         </form>
       ) : admin && (
-        <form className="card row" onSubmit={(e) => { e.preventDefault(); void run(async () => { setLink((await api.invite(email, role)).accept_url); setEmail(""); }); }}>
+        <form className="card row" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await api.invite(email, role); setLink(r.accept_url ?? null); setSent(r.email_status === "sent" ? email : null); setEmail(""); }); }}>
           <input className="input" type="email" style={{ flex: 1 }} placeholder="name@company.com" value={email} required onChange={(e) => setEmail(e.target.value)} />
           <select className="input" style={{ width: 140 }} value={role} onChange={(e) => setRole(e.target.value)}>
             <option value="member">Member</option><option value="admin">Admin</option><option value="viewer">Viewer</option>
@@ -43,6 +44,7 @@ export default function TeamPage() {
           <button className="btn pri">Invite</button>
         </form>
       )}
+      {sent && <p className="chip g" role="status" style={{ marginTop: 12 }}>Invite emailed to {sent}</p>}
       {link && <div className="card" style={{ marginTop: 12 }}><b>Invite link</b> (valid 7 days — share it with the invitee):
         <div className="row" style={{ marginTop: 6 }}><code style={{ overflowWrap: "anywhere", flex: 1 }}>{link}</code>
           <button className="btn" onClick={() => navigator.clipboard?.writeText(link)}>Copy</button></div></div>}

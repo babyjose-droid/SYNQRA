@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import 'files_screen.dart';
 
 class _Msg {
   _Msg(this.user, this.text);
@@ -27,6 +28,78 @@ class _ChatScreenState extends State<ChatScreen> {
   final List<_Msg> _msgs = [];
   String? _conversationId;
   bool _busy = false;
+  final List<FileItem> _attached = [];
+
+  Future<void> _attach() async {
+    List<FileItem> files;
+    try {
+      files = (await Api.instance.listFiles()).where((f) => f.ready).toList();
+    } on ApiException catch (e) {
+      _toast(e.message);
+      return;
+    }
+    if (!mounted) return;
+    final choice = await showModalBottomSheet<Object>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          ListTile(
+            leading: const Icon(Icons.upload_file),
+            title: const Text('Upload a new file'),
+            onTap: () => Navigator.pop(ctx, 'upload'),
+          ),
+          if (files.isNotEmpty) const Divider(),
+          for (final f in files)
+            ListTile(
+              leading: Icon(_attached.any((a) => a.id == f.id) ? Icons.check_box : Icons.check_box_outline_blank),
+              title: Text(f.filename, maxLines: 1, overflow: TextOverflow.ellipsis),
+              onTap: () => Navigator.pop(ctx, f),
+            ),
+        ]),
+      ),
+    );
+    if (choice is FileItem) {
+      setState(() {
+        if (!_attached.any((a) => a.id == choice.id)) {
+          if (_attached.length < 10) _attached.add(choice);
+        } else {
+          _attached.removeWhere((a) => a.id == choice.id);
+        }
+      });
+    } else if (choice == 'upload' && mounted) {
+      await _uploadAndAttach();
+    }
+  }
+
+  Future<void> _uploadAndAttach() async {
+    setState(() => _busy = true);
+    try {
+      var f = await pickAndUpload(context);
+      // wait (up to ~1 min) for scanning and indexing so the first question can use it
+      for (var i = 0; f != null && f.pending && i < 30; i++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        f = await Api.instance.getFile(f.id);
+      }
+      if (f == null || !mounted) return;
+      final done = f;
+      if (done.ready) {
+        setState(() => _attached.add(done));
+      } else {
+        _toast(done.error ?? 'Still processing. Attach it from Files when it is ready.');
+      }
+    } on ApiException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('Upload failed. Check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _toast(String msg) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
 
   Future<void> _send() async {
     final text = _input.text.trim();
@@ -38,7 +111,8 @@ class _ChatScreenState extends State<ChatScreen> {
       _msgs.addAll([_Msg(true, text), reply]);
     });
     try {
-      await for (final e in Api.instance.chat(text, conversationId: _conversationId)) {
+      await for (final e in Api.instance
+          .chat(text, conversationId: _conversationId, fileIds: [for (final f in _attached) f.id])) {
         setState(() {
           switch (e.type) {
             case 'route':
@@ -92,6 +166,7 @@ class _ChatScreenState extends State<ChatScreen> {
           icon: const Icon(Icons.add),
           onPressed: _busy ? null : () => setState(() {
             _msgs.clear();
+            _attached.clear();
             _conversationId = null;
           }),
         ),
@@ -143,9 +218,33 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
       ),
+      if (_attached.isNotEmpty)
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              for (final f in _attached)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: InputChip(
+                    avatar: const Icon(Icons.description_outlined, size: 16),
+                    label: Text(f.filename, overflow: TextOverflow.ellipsis),
+                    onDeleted: _busy ? null : () => setState(() => _attached.remove(f)),
+                  ),
+                ),
+            ],
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
         child: Row(children: [
+          IconButton(
+            tooltip: 'Attach files',
+            onPressed: _busy ? null : _attach,
+            icon: const Icon(Icons.attach_file),
+          ),
           Expanded(
             child: TextField(
               controller: _input,

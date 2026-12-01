@@ -3,6 +3,7 @@ region                      = "ap-south-1"
 az_count                    = 3
 single_nat_gateway          = false
 app_domain                  = "app.synqra.ai"
+email_domain                = "synqra.ai"
 api_domain                  = "api.synqra.ai"
 certificate_arn             = "arn:aws:acm:ap-south-1:ACCOUNT_ID:certificate/REPLACE"
 db_instance_class           = "db.m7g.large"

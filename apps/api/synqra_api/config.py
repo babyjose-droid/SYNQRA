@@ -59,6 +59,21 @@ class Settings(BaseSettings):
     razorpay_webhook_secret: str | None = None
 
     public_app_url: str = "http://localhost:3000"
+    public_api_url: str = "http://localhost:8000"
+
+    # Email: "outbox" (stored only, dev) or "ses" (Amazon SES v2)
+    email_backend: str = "outbox"
+    email_from: str = "SYNQRA <no-reply@synqra.ai>"
+
+    # Integrations (OAuth apps you register with Slack / Google). Tokens are encrypted with this key.
+    integrations_encryption_key: str | None = None  # Fernet key; required to store tokens
+    slack_client_id: str | None = None
+    slack_client_secret: str | None = None
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+
+    # OCR for scanned PDFs: "none" or "textract" (requires STORAGE_BACKEND=s3)
+    ocr_backend: str = "none"
 
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None

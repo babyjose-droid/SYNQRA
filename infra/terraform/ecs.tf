@@ -32,6 +32,10 @@ locals {
     { name = "S3_BUCKET", value = aws_s3_bucket.files.bucket },
     { name = "CORS_ORIGINS", value = jsonencode(["https://${var.app_domain}"]) },
     { name = "PUBLIC_APP_URL", value = "https://${var.app_domain}" },
+    { name = "PUBLIC_API_URL", value = "https://${var.api_domain}" },
+    { name = "EMAIL_BACKEND", value = "ses" },
+    { name = "EMAIL_FROM", value = "SYNQRA <no-reply@${var.email_domain}>" },
+    { name = "OCR_BACKEND", value = "textract" },
   ]
   api_secrets = concat(
     [
@@ -39,7 +43,8 @@ locals {
       { name = "DB_PASSWORD", valueFrom = "${local.db_secret}:password::" },
     ],
     [for k in ["JWT_SECRET", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "TAVILY_API_KEY",
-      "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"] :
+      "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET",
+      "INTEGRATIONS_ENCRYPTION_KEY", "SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] :
     { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }]
   )
   logs = { for k, g in aws_cloudwatch_log_group.app : k => {

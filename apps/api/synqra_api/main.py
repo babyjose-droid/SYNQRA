@@ -7,7 +7,7 @@ from . import (
 )
 from .config import get_settings
 from .errors import APIError, api_error_handler
-from .routes import admin, auth, billing, chat, files, health, studio, tasks, usage, workspaces
+from .routes import admin, auth, billing, chat, files, health, integrations, studio, tasks, usage, workspaces
 
 
 def create_app() -> FastAPI:
@@ -37,6 +37,7 @@ def create_app() -> FastAPI:
         billing.router,
         workspaces.router,
         admin.router,
+        integrations.router,
     ):
         app.include_router(r)
     return app

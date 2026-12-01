@@ -16,7 +16,7 @@ Customer prompts, files and outputs · workspace knowledge bases · credentials 
 | Tampering | Client sends its own cost/credits/approval flags | Costs computed server-side from config; approval tokens server-issued | Done (costs); approvals with agents |
 | Tampering | Ledger race / double spend | Single transaction per charge; `balance_after` recomputed; idempotency keys on payments/tasks | Transaction done; idempotency planned |
 | Repudiation | Admin or agent denies an action | Append-only `audit_logs` with actor, action, resource | Table + auth events done |
-| Info disclosure | Cross-tenant data leak (DB, S3, vectors) | `workspace_id` scoping in every query, PostgreSQL RLS (defence in depth), per-tenant S3 prefixes, ACL filter before vector ranking | Query scoping + tests done; RLS planned |
+| Info disclosure | Cross-tenant data leak (DB, S3, vectors) | `workspace_id` scoping in every query, PostgreSQL RLS (defence in depth), per-tenant S3 prefixes, ACL filter before vector ranking | Done: query scoping + cross-tenant tests; RLS forced on all tenant tables, pinned per transaction from the verified workspace; CI runs the suite on PostgreSQL as a non-superuser |
 | Info disclosure | Prompt injection exfiltrates data via tools | Treat retrieved content as untrusted; tool allowlists; human approval before side effects; output checks | Design; with agents (Sprint 7) |
 | Info disclosure | Provider keys leaked | Secrets Manager, never in source/logs; secret scanning in CI | Env-only in dev; gitleaks in CI |
 | Info disclosure | Training on customer data | Off by default; explicit opt-in; provider terms checked | Policy |
@@ -26,3 +26,13 @@ Customer prompts, files and outputs · workspace knowledge bases · credentials 
 
 ## Release blockers
 Automated cross-tenant tests; secret scan; dependency scan; admin MFA; prompt-injection tests for RAG/agents; DPDP Act legal review before real customer data.
+
+## Phase 2 additions
+| Threat | Mitigation |
+|---|---|
+| Integration token theft (DB dump, logs) | Slack/Google tokens encrypted with Fernet (`INTEGRATIONS_ENCRYPTION_KEY` in Secrets Manager); never returned by the API or logged; disconnect revokes at the provider |
+| OAuth CSRF / callback replay into another workspace | `state` is a 10-minute signed token bound to provider, workspace and user; membership and owner/admin role re-checked at callback |
+| Agent sends email or posts without consent | Actions run only after a person approves (params re-validated server-side, edits allowed); least scopes (`chat:write`, `gmail.send`); without a connection the message stays in the task output |
+| Prompt injection steering a send | Recipient/channel are shown and editable at approval; the model never holds tokens; the action executor is fixed code |
+| Spreadsheet formula injection in audit export | Cells starting with `= + - @` are prefixed with `'` |
+| Duplicate task charges on client retry | Optional `Idempotency-Key` on task creation, unique per workspace |

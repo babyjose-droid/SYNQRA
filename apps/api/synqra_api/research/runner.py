@@ -5,7 +5,7 @@ import uuid
 
 from ..billing import current_balance, post_ledger
 from ..config import get_settings
-from ..db import session_scope
+from ..db import bind_workspace, session_scope
 from ..jobs import job
 from ..llm import BudgetExceeded, NoCredits, generate
 from ..models import ResearchSource, Task, TaskStep, UsageEvent
@@ -52,6 +52,7 @@ async def run_research(payload: dict[str, str]) -> None:
         task = await s.get(Task, task_id)
         if task is None or task.status not in ("queued", "running"):
             return
+        await bind_workspace(s, task.workspace_id)
         task.status = "running"
         await s.commit()
         question = str(task.input_json["question"])

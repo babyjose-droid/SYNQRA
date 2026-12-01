@@ -4,7 +4,7 @@ import math
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import or_, select
+from sqlalchemy import Float, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import DocumentChunk, File, KnowledgeBase
@@ -78,7 +78,8 @@ async def search(
         if file_ids:
             base = base.where(DocumentChunk.file_id.in_(file_ids))
         if postgres:
-            dist = DocumentChunk.embedding.cosine_distance(qvec)
+            # pgvector cosine distance; the bound vector takes the column's (vector) type
+            dist = DocumentChunk.embedding.op("<=>", return_type=Float())(qvec)
             rows = (await session.execute(base.add_columns(dist.label("d")).order_by("d").limit(top_k))).all()
             hits += [Hit(c.id, c.file_id, fn, c.location, c.chunk_text, 1 - float(d)) for c, fn, d in rows]
         else:

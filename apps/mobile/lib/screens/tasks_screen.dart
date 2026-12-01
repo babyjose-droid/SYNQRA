@@ -45,7 +45,8 @@ class _TasksScreenState extends State<TasksScreen> {
     );
     if (q == null || q.length < 5) return;
     try {
-      await Api.instance.post('/v1/tasks', {'task_type': 'research', 'input': {'question': q}});
+      await Api.instance.post('/v1/tasks', {'task_type': 'research', 'input': {'question': q}},
+          {'Idempotency-Key': Api.idempotencyKey()});
       await _load();
     } on ApiException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));

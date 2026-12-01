@@ -28,6 +28,16 @@ jobs:
       - run: pytest -q
       - name: Migrations apply and roll back on PostgreSQL
         run: alembic upgrade head && alembic downgrade base && alembic upgrade head && alembic check
+      - name: Full suite on PostgreSQL with row-level security (non-superuser app role)
+        env:
+          PGPASSWORD: synqra
+          RLS_ADMIN_URL: postgresql+asyncpg://synqra:synqra@localhost:5432/synqra
+          TEST_DATABASE_URL: postgresql+asyncpg://synqra_app:synqra_app@localhost:5432/synqra
+        run: |
+          psql -h localhost -U synqra synqra -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE synqra_app LOGIN PASSWORD 'synqra_app'" \
+            -c "GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public TO synqra_app"
+          pytest -q
       - run: pip-audit --skip-editable || true  # report-only until triage owner is assigned
   web:
     runs-on: ubuntu-latest

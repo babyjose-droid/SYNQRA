@@ -20,9 +20,25 @@ from synqra_api.db import Base  # noqa: E402
 from synqra_api.main import create_app  # noqa: E402
 from synqra_api.ratelimit import reset_memory_limits  # noqa: E402
 
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")  # optional: a migrated PostgreSQL, non-superuser role
+
 
 @pytest.fixture
 async def client() -> AsyncIterator[httpx.AsyncClient]:
+    if TEST_DATABASE_URL:
+        # Run the suite against PostgreSQL with row-level security enforced (CI). Tables are emptied per test.
+        from sqlalchemy import text
+
+        engine = db.init_engine(TEST_DATABASE_URL)
+        async with engine.begin() as conn:
+            names = ", ".join(t.name for t in Base.metadata.sorted_tables)
+            await conn.execute(text(f"TRUNCATE {names} CASCADE"))
+        reset_memory_limits()
+        transport = httpx.ASGITransport(app=create_app())
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+        await engine.dispose()
+        return
     with tempfile.TemporaryDirectory() as d:
         engine = db.init_engine(f"sqlite+aiosqlite:///{d}/test.db")
         async with engine.begin() as conn:

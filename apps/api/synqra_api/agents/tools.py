@@ -30,18 +30,6 @@ def validate_params(action: str, params: dict[str, Any]) -> dict[str, Any]:
     raise APIError(422, "invalid_parameters", f"Unknown action {action}")
 
 
-async def execute_action(action: str, params: dict[str, Any]) -> dict[str, Any]:
-    """Run an APPROVED action. Until an integration (Gmail/Slack via OAuth) is connected, the message is
-    stored in the workspace outbox instead of being sent — never silently dropped, never sent unapproved."""
-    return {
-        "delivered": False,
-        "status": "stored_in_outbox",
-        "note": f"No {('email' if action == 'send_email' else 'chat')} integration is connected yet; "
-        "the approved message is stored in the task output.",
-        "params": params,
-    }
-
-
 # ---- deterministic calculator for the analyst (no eval) ----
 _OPS: dict[type, Any] = {
     ast.Add: operator.add,

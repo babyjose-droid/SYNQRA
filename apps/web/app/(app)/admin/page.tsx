@@ -1,20 +1,41 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ApiError, api, fmt } from "@/lib/api";
+import { ApiError, api, download, fmt, type Integration } from "@/lib/api";
 
 export default function AdminPage() {
   const [usage, setUsage] = useState<Awaited<ReturnType<typeof api.adminUsage>> | null>(null);
   const [audit, setAudit] = useState<Awaited<ReturnType<typeof api.adminAudit>>>([]);
   const [settings, setSettings] = useState<Awaited<ReturnType<typeof api.adminSettings>> | null>(null);
+  const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = async () => {
     const [u, a, s] = await Promise.all([api.adminUsage(), api.adminAudit(), api.adminSettings()]);
     setUsage(u); setAudit(a); setSettings(s);
+    setIntegrations(await api.integrations());
   };
-  useEffect(() => { load().catch((e) => setMsg(e instanceof ApiError ? e.message : "Admins only")); }, []);
+  useEffect(() => {
+    load().catch((e) => setMsg(e instanceof ApiError ? e.message : "Admins only"));
+    const p = new URLSearchParams(window.location.search);
+    const result = p.get("result");
+    if (p.get("integration") && result) {
+      setMsg(result === "connected" ? "Integration connected" : `Integration was not connected (${result.replace("_", " ")})`);
+      window.history.replaceState(null, "", "/admin");
+    }
+  }, []);
+
+  async function connect(provider: string) {
+    setMsg(null);
+    try { window.location.href = (await api.connectIntegration(provider)).authorize_url; }
+    catch (e) { setMsg(e instanceof ApiError ? e.message : "Could not start the connection"); }
+  }
+  async function disconnect(provider: string) {
+    setMsg(null);
+    try { await api.disconnectIntegration(provider); setIntegrations(await api.integrations()); setMsg("Disconnected"); }
+    catch (e) { setMsg(e instanceof ApiError ? e.message : "Disconnect failed"); }
+  }
 
   async function save(body: Record<string, unknown>) {
     setMsg(null);
@@ -63,8 +84,23 @@ export default function AdminPage() {
           </form>}
         </div>
       </div>
+      <div className="card" style={{ marginTop: 16 }}><h3>Integrations</h3>
+        <p className="mute" style={{ fontSize: 13 }}>Agents send email or post to Slack only after a person approves each action.</p>
+        {integrations.map((i) => (
+          <div key={i.provider} className="row" style={{ margin: "10px 0", fontSize: 14 }}>
+            <b style={{ minWidth: 70 }}>{i.name}</b>
+            <span className={`chip ${i.status === "connected" ? "g" : i.status === "error" ? "r" : ""}`}>{i.status.replace("_", " ")}</span>
+            {i.account && <span className="mute">{i.account}</span>}
+            <span className="spacer" />
+            {i.status === "connected"
+              ? <button className="btn" onClick={() => void disconnect(i.provider)}>Disconnect</button>
+              : <button className="btn pri" disabled={!i.available} title={i.available ? undefined : "Not configured on this deployment yet"}
+                  onClick={() => void connect(i.provider)}>{i.status === "error" ? "Reconnect" : "Connect"}</button>}
+          </div>))}
+      </div>
       <div className="card scroll" style={{ marginTop: 16 }}>
         <div className="row"><h3>Audit log</h3><span className="spacer" />
+          <button className="btn" onClick={() => void download("/v1/admin/workspace/audit.csv", "audit-log.csv")}>Export CSV</button>
           <form className="row" onSubmit={(e) => { e.preventDefault(); api.adminAudit(q).then(setAudit).catch(() => undefined); }}>
             <input className="input" style={{ width: 240, minHeight: 36 }} placeholder="Search actor, action, resource" value={q} onChange={(e) => setQ(e.target.value)} />
             <button className="btn">Search</button></form></div>

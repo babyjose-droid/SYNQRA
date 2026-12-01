@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useShell } from "@/components/AppShell";
+import PlatformPanel from "@/components/PlatformPanel";
 import { ApiError, api, download, fmt, type Integration } from "@/lib/api";
 
 export default function AdminPage() {
+  const { me } = useShell();
   const [usage, setUsage] = useState<Awaited<ReturnType<typeof api.adminUsage>> | null>(null);
   const [audit, setAudit] = useState<Awaited<ReturnType<typeof api.adminAudit>>>([]);
   const [settings, setSettings] = useState<Awaited<ReturnType<typeof api.adminSettings>> | null>(null);
@@ -108,6 +111,7 @@ export default function AdminPage() {
           <tbody>{audit.map((a, i) => <tr key={i}><td className="mute">{new Date(a.at).toLocaleString()}</td><td>{a.actor}</td><td>{a.action}</td>
             <td className="mute">{a.resource_type} {a.resource_id?.slice(0, 12)}</td></tr>)}</tbody></table>
       </div>
+      {me.is_platform_admin && <PlatformPanel />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-"""Operator CLI: `python -m synqra_api.cli make-admin <email> | sweep | renew | live-smoke [max_output_tokens]`."""
+"""Operator CLI: `python -m synqra_api.cli make-admin <email> | sweep | renew | live-smoke [max_output_tokens] | openapi`."""
 
 import asyncio
 import sys
@@ -59,6 +59,12 @@ def main() -> None:
         asyncio.run(run_job("retention.sweep", {}))
     elif cmd == "live-smoke":
         asyncio.run(live_smoke(int(sys.argv[2]) if len(sys.argv) > 2 else 16))
+    elif cmd == "openapi":
+        import json
+
+        from .main import create_app
+
+        print(json.dumps(create_app().openapi(), indent=2, sort_keys=True))
     elif cmd == "renew":
         asyncio.run(run_job("billing.renew", {}))
     else:

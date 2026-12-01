@@ -15,20 +15,23 @@ from synqra_api.db import Base, bind_workspace
 from synqra_api.models import Conversation
 
 ADMIN_URL = os.environ.get("RLS_ADMIN_URL")
-_MIG = pathlib.Path(__file__).parents[1] / "alembic" / "versions" / "0005_phase2_email_integrations_rls.py"
+_VERSIONS = pathlib.Path(__file__).parents[1] / "alembic" / "versions"
 
 
-def _migration() -> object:
-    spec = importlib.util.spec_from_file_location("mig0005", _MIG)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+def _policy_tables() -> set[str]:
+    """Tables given an RLS policy by any migration (each declares TENANT_TABLES / NULLABLE_TENANT_TABLES)."""
+    out: set[str] = set()
+    for path in sorted(_VERSIONS.glob("*.py")):
+        spec = importlib.util.spec_from_file_location(f"mig_{path.stem}", path)
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        out |= set(getattr(mod, "TENANT_TABLES", [])) | set(getattr(mod, "NULLABLE_TENANT_TABLES", []))
+    return out
 
 
 def test_every_tenant_table_has_a_policy() -> None:
-    mig = _migration()
-    covered = set(mig.TENANT_TABLES) | set(mig.NULLABLE_TENANT_TABLES)  # type: ignore[attr-defined]
+    covered = _policy_tables()
     tenant = {t.name for t in Base.metadata.sorted_tables if "workspace_id" in t.c}
     assert tenant == covered, f"add RLS for: {tenant - covered}; stale: {covered - tenant}"
 

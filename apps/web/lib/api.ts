@@ -6,7 +6,7 @@ const TOKEN_KEY = "synqra.token";
 const WS_KEY = "synqra.workspace";
 
 export type Workspace = { id: string; name: string; type: string; plan_id: string; role: string };
-export type Me = { id: string; email: string; display_name: string; workspaces: Workspace[] };
+export type Me = { id: string; email: string; display_name: string; is_platform_admin?: boolean; workspaces: Workspace[] };
 export type Conversation = { id: string; title: string; mode: string; created_at: string };
 export type Message = {
   id: string; role: "user" | "assistant"; content: string;
@@ -49,6 +49,14 @@ export type Member = { user_id: string; email: string; display_name: string; rol
 
 export type Integration = { provider: string; name: string; available: boolean; status: string; account: string | null;
   connected_at: string | null };
+
+export type OnboardingStep = { id: string; title: string; done: boolean; href: string };
+export type Onboarding = { steps: OnboardingStep[]; completed: number; total: number; dismissed: boolean; show: boolean };
+export type Kpis = { window_days: number; signups: number; activation_rate_pct: number | null; wau: number; mau: number;
+  stickiness_pct: number | null; d7_retention_pct: number | null; d7_cohort_size: number; paid_workspaces: number;
+  funnel_users: Record<string, number> };
+export type ProductFeedbackItem = { id: string; at: string; kind: string; text: string; page: string | null; status: string;
+  user: string; workspace: string };
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
@@ -182,6 +190,15 @@ export const api = {
   integrations: () => request<{ data: Integration[] }>("/v1/integrations").then((r) => r.data),
   connectIntegration: (provider: string) => post<{ authorize_url: string }>(`/v1/integrations/${provider}/connect`),
   disconnectIntegration: (provider: string) => request<{ status: string }>(`/v1/integrations/${provider}`, { method: "DELETE" }),
+  // onboarding & feedback
+  onboarding: () => request<Onboarding>("/v1/onboarding"),
+  loadSample: () => post<{ file_id: string; status: string; created: boolean }>("/v1/onboarding/sample"),
+  track: (name: string, properties: Record<string, string | number | boolean> = {}) =>
+    post<{ status: string }>("/v1/events", { name, properties }).catch(() => undefined),
+  productFeedback: (kind: string, text: string, page: string) =>
+    post<{ status: string }>("/v1/feedback/product", { kind, text, page }),
+  platformKpis: (days = 30) => request<Kpis>(`/v1/admin/platform/kpis?days=${days}`),
+  platformFeedback: () => request<ProductFeedbackItem[]>("/v1/admin/platform/feedback"),
   // account
   exportData: () => request<unknown>("/v1/me/export"),
   deleteAccount: (email: string, password: string) =>

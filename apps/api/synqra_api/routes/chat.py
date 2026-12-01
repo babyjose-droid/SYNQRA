@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from .. import llm
+from ..analytics import track
 from ..billing import cost_credits, current_balance, estimate_credits, post_ledger
 from ..billing.plans import check_member_cap, require_feature
 from ..config import get_settings
@@ -215,6 +216,8 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
             s.add(event)
             await s.flush()
             entry = await post_ledger(s, ws_id, "debit", -credits, reference_id=f"usage:{event.id}")
+            if text:
+                track(s, "chat_completed", ws_id, user_id, intent=decision.intent)
             await s.commit()
 
         yield sse(

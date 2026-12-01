@@ -5,6 +5,7 @@ import uuid
 
 from sqlalchemy import delete
 
+from ..analytics import track
 from ..billing import post_ledger
 from ..db import bind_workspace, session_scope
 from ..jobs import job
@@ -94,6 +95,7 @@ async def process_file(payload: dict[str, str]) -> None:
             f.page_count = len(sections)
             f.chunk_count = len(pieces)
             f.status = "ready"
+            track(s, "file_ready", f.workspace_id, f.uploaded_by)
             await s.commit()
         except Exception as exc:
             await s.rollback()

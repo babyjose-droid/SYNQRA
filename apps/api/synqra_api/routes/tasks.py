@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from ..analytics import track
 from ..billing import current_balance
 from ..billing.plans import check_member_cap, require_feature
 from ..deps import Context, ContextDep, SessionDep, require_role
@@ -97,6 +98,7 @@ async def create_task(
         require_feature(ctx.workspace.plan_id, "agents")
         task = await create_agent_task(session, ctx, body.input, body.title, body.budget_cap)
     task.idempotency_key = idempotency_key
+    track(session, "task_created", ctx.workspace.id, ctx.user.id, task_type=body.task_type)
     session.add(
         AuditLog(
             workspace_id=ctx.workspace.id,

@@ -10,6 +10,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select
 
+from ..analytics import track
 from ..billing.plans import plan
 from ..config import get_settings
 from ..deps import ContextDep, SessionDep, UserDep, require_role
@@ -190,6 +191,7 @@ async def invite(body: InviteIn, session: SessionDep, ctx: ContextDep) -> dict[s
         )
     )
     url = f"{get_settings().public_app_url}/invite?token={token}"
+    track(session, "invite_sent", ctx.workspace.id, ctx.user.id)
     mail = await send_email(
         session,
         to=inv.email,
@@ -229,6 +231,7 @@ async def accept(body: AcceptIn, session: SessionDep, user: UserDep) -> dict[str
     if await session.get(WorkspaceMember, (inv.workspace_id, user.id)) is None:
         session.add(WorkspaceMember(workspace_id=inv.workspace_id, user_id=user.id, role=inv.role))
     inv.accepted_at = utcnow()
+    track(session, "invite_accepted", inv.workspace_id, user.id)
     session.add(
         AuditLog(
             workspace_id=inv.workspace_id,

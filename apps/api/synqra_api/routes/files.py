@@ -106,12 +106,20 @@ async def upload_file(
     data = await file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise APIError(413, "file_too_large", f"Files must be under {settings.max_upload_bytes // (1024 * 1024)} MB")
-    filename = (file.filename or "upload").replace("/", "_").replace("\\", "_")[:200]
+    kb = await _kb(session, ctx, knowledge_base_id) if knowledge_base_id else None
+    return await store_upload(session, ctx, file.filename or "upload", data, kb)
+
+
+async def store_upload(
+    session: SessionDep, ctx: Context, filename: str, data: bytes, kb: KnowledgeBase | None = None
+) -> File:
+    """Validate, store and queue a file for scanning and indexing. Shared by uploads and the onboarding sample."""
+    filename = filename.replace("/", "_").replace("\\", "_")[:200]
     try:
         _, mime = detect(filename, data)
     except UploadRejected as exc:
         raise APIError(415, "unsupported_file", str(exc)) from exc
-    kb = await _kb(session, ctx, knowledge_base_id) if knowledge_base_id else await default_kb(session, ctx)
+    kb = kb or await default_kb(session, ctx)
 
     f = File(
         workspace_id=ctx.workspace.id,

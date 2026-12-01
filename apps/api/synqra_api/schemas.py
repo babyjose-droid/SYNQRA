@@ -35,6 +35,7 @@ class MeOut(BaseModel):
     id: uuid.UUID
     email: str
     display_name: str
+    is_platform_admin: bool = False
     workspaces: list[WorkspaceOut]
 
 

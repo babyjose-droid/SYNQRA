@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from sqlalchemy import func, select
 
+from ..analytics import track
 from ..billing import post_ledger
 from ..config import get_settings
 from ..deps import SessionDep, UserDep
@@ -39,6 +40,7 @@ async def signup(body: SignupIn, session: SessionDep) -> TokenOut:
         ]
     )
     await post_ledger(session, ws.id, "grant", get_settings().free_plan_credits, reference_id="plan:free")
+    track(session, "signup", ws.id, user.id)
     await session.commit()
     return TokenOut(access_token=create_access_token(user.id), workspace_id=ws.id)
 
@@ -83,7 +85,13 @@ async def _workspaces(session: SessionDep, user: UserDep) -> list[WorkspaceOut]:
 
 @router.get("/me", response_model=MeOut)
 async def me(session: SessionDep, user: UserDep) -> MeOut:
-    return MeOut(id=user.id, email=user.email, display_name=user.display_name, workspaces=await _workspaces(session, user))
+    return MeOut(
+        id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        is_platform_admin=user.is_platform_admin,
+        workspaces=await _workspaces(session, user),
+    )
 
 
 @router.get("/workspaces", response_model=list[WorkspaceOut])

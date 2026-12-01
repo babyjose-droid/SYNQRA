@@ -1,0 +1,80 @@
+name: Deploy
+# Manual, approved deployments only. Requires: Terraform applied for the environment, a GitHub
+# Environment named like the target (dev/staging/prod) with variables AWS_DEPLOY_ROLE_ARN, AWS_REGION,
+# API_DOMAIN, ECR_API, ECR_WEB, ECS_CLUSTER, PRIVATE_SUBNETS, APP_SECURITY_GROUP — values from `terraform output`.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [dev, staging, prod]
+        default: dev
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      TAG: ${{ github.sha }}
+      NAME: synqra-${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push API image
+        run: |
+          docker build -t "${{ vars.ECR_API }}:$TAG" apps/api
+          docker push "${{ vars.ECR_API }}:$TAG"
+      - name: Build and push web image
+        run: |
+          docker build --build-arg NEXT_PUBLIC_API_URL="https://${{ vars.API_DOMAIN }}" -t "${{ vars.ECR_WEB }}:$TAG" apps/web
+          docker push "${{ vars.ECR_WEB }}:$TAG"
+
+      - name: Register task definitions with the new images
+        run: |
+          set -euo pipefail
+          for fam in api worker migrate web; do
+            repo="${{ vars.ECR_API }}"; [ "$fam" = "web" ] && repo="${{ vars.ECR_WEB }}"
+            aws ecs describe-task-definition --task-definition "$NAME-$fam" --query taskDefinition > td.json
+            jq --arg img "$repo:$TAG" '
+              .containerDefinitions |= map(if (.image | startswith("'"$repo"'")) then .image = $img else . end)
+              | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)' \
+              td.json > td-new.json
+            arn=$(aws ecs register-task-definition --cli-input-json file://td-new.json --query taskDefinition.taskDefinitionArn --output text)
+            echo "${fam}_TD=$arn" >> "$GITHUB_ENV"
+          done
+
+      - name: Run database migrations
+        run: |
+          set -euo pipefail
+          task=$(aws ecs run-task --cluster "${{ vars.ECS_CLUSTER }}" --launch-type FARGATE --task-definition "$migrate_TD" \
+            --network-configuration "awsvpcConfiguration={subnets=[${{ vars.PRIVATE_SUBNETS }}],securityGroups=[${{ vars.APP_SECURITY_GROUP }}]}" \
+            --query 'tasks[0].taskArn' --output text)
+          aws ecs wait tasks-stopped --cluster "${{ vars.ECS_CLUSTER }}" --tasks "$task"
+          code=$(aws ecs describe-tasks --cluster "${{ vars.ECS_CLUSTER }}" --tasks "$task" --query 'tasks[0].containers[0].exitCode' --output text)
+          echo "migration exit code: $code"; [ "$code" = "0" ]
+
+      - name: Roll out services
+        run: |
+          set -euo pipefail
+          aws ecs update-service --cluster "${{ vars.ECS_CLUSTER }}" --service api --task-definition "$api_TD" >/dev/null
+          aws ecs update-service --cluster "${{ vars.ECS_CLUSTER }}" --service worker --task-definition "$worker_TD" >/dev/null
+          aws ecs update-service --cluster "${{ vars.ECS_CLUSTER }}" --service web --task-definition "$web_TD" >/dev/null
+          aws ecs wait services-stable --cluster "${{ vars.ECS_CLUSTER }}" --services api worker web
+
+      - name: Smoke test
+        run: curl -fsS "https://${{ vars.API_DOMAIN }}/health"

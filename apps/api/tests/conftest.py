@@ -4,6 +4,9 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 os.environ["ENVIRONMENT"] = "test"
+os.environ["JOB_MODE"] = "inline"
+os.environ["STORAGE_BACKEND"] = "local"
+os.environ["LOCAL_STORAGE_DIR"] = tempfile.mkdtemp(prefix="synqra-files-")
 os.environ["JWT_SECRET"] = "test-secret-that-is-at-least-32-chars-long"
 os.environ.pop("ANTHROPIC_API_KEY", None)
 os.environ.pop("OPENAI_API_KEY", None)
@@ -15,6 +18,7 @@ import pytest  # noqa: E402
 from synqra_api import db  # noqa: E402
 from synqra_api.db import Base  # noqa: E402
 from synqra_api.main import create_app  # noqa: E402
+from synqra_api.ratelimit import reset_memory_limits  # noqa: E402
 
 
 @pytest.fixture
@@ -23,6 +27,7 @@ async def client() -> AsyncIterator[httpx.AsyncClient]:
         engine = db.init_engine(f"sqlite+aiosqlite:///{d}/test.db")
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+        reset_memory_limits()
         transport = httpx.ASGITransport(app=create_app())
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
             yield c
@@ -45,3 +50,16 @@ def parse_sse(text: str) -> list[tuple[str, dict[str, Any]]]:
         lines = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
         out.append((lines["event"], json.loads(lines["data"])))
     return out
+
+
+async def upgrade(client: httpx.AsyncClient, headers: dict[str, str], plan: str = "power") -> None:
+    import uuid as _uuid
+
+    r = await client.post(
+        "/v1/billing/checkout",
+        headers={**headers, "Idempotency-Key": _uuid.uuid4().hex},
+        json={"kind": "plan", "item_id": plan},
+    )
+    assert r.status_code == 200, r.text
+    done = await client.post(f"/v1/billing/mock/complete/{r.json()['order_id']}", headers=headers)
+    assert done.json()["fulfilled"] is True

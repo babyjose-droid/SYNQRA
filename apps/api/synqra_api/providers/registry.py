@@ -10,6 +10,7 @@ import yaml
 from ..config import Settings, get_settings
 from .anthropic import AnthropicProvider
 from .base import ModelProvider
+from .embeddings import Embedder, EmbeddingSpec, GeminiEmbedder, MockEmbedder, OpenAIEmbedder
 from .gemini import GeminiProvider
 from .mock import MockProvider
 from .openai import OpenAIProvider
@@ -38,10 +39,32 @@ class RoutingConfig:
 
 
 class Registry:
-    def __init__(self, models: list[ModelSpec], routing: RoutingConfig, providers: dict[str, ModelProvider]):
+    def __init__(
+        self,
+        models: list[ModelSpec],
+        routing: RoutingConfig,
+        providers: dict[str, ModelProvider],
+        embedding_models: list[EmbeddingSpec] | None = None,
+        embedders: dict[str, Embedder] | None = None,
+        default_embedding: str = "mock-embed",
+    ):
         self.models = models
         self.routing = routing
         self.providers = providers
+        self.embedding_models = embedding_models or []
+        self.embedders = embedders or {"mock": MockEmbedder()}
+        self.default_embedding = default_embedding
+
+    def embedding(self, model_id: str | None = None) -> EmbeddingSpec:
+        """The requested (or default) embedding model, if enabled and its provider is configured."""
+        wanted = model_id or self.default_embedding
+        for e in self.embedding_models:
+            if e.id == wanted and e.enabled and e.provider in self.embedders:
+                return e
+        raise LookupError(f"embedding model {wanted!r} is not available")
+
+    def embedder_for(self, spec: EmbeddingSpec) -> Embedder:
+        return self.embedders[spec.provider]
 
     def available(self) -> list[ModelSpec]:
         """Enabled models whose provider is configured (has a key, or is the mock)."""
@@ -86,7 +109,23 @@ def load_registry(path: Path, settings: Settings, providers: dict[str, ModelProv
             providers["openai"] = OpenAIProvider(settings.openai_api_key, t)
         if settings.gemini_api_key:
             providers["gemini"] = GeminiProvider(settings.gemini_api_key, t)
-    return Registry(models, routing, providers)
+    emb_raw = raw.get("embeddings", {"default": "mock-embed", "models": []})
+    embedding_models = [
+        EmbeddingSpec(
+            id=str(e["id"]),
+            provider=str(e["provider"]),
+            dims=int(e["dims"]),
+            price=int(e["price"]),
+            enabled=bool(e.get("enabled", False)),
+        )
+        for e in emb_raw["models"]
+    ]
+    embedders: dict[str, Embedder] = {"mock": MockEmbedder()}
+    if settings.openai_api_key:
+        embedders["openai"] = OpenAIEmbedder(settings.openai_api_key, settings.provider_timeout_seconds)
+    if settings.gemini_api_key:
+        embedders["gemini"] = GeminiEmbedder(settings.gemini_api_key, settings.provider_timeout_seconds)
+    return Registry(models, routing, providers, embedding_models, embedders, str(emb_raw["default"]))
 
 
 @lru_cache

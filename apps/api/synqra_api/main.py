@@ -1,10 +1,13 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import __version__
+from . import (
+    __version__,
+    handlers,  # noqa: F401  (register job handlers)
+)
 from .config import get_settings
 from .errors import APIError, api_error_handler
-from .routes import auth, chat, health, usage
+from .routes import admin, auth, billing, chat, files, health, studio, tasks, usage, workspaces
 
 
 def create_app() -> FastAPI:
@@ -20,10 +23,21 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Authorization", "Content-Type", "X-Workspace-Id"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-Workspace-Id", "Idempotency-Key"],
     )
-    for r in (health.router, auth.router, chat.router, usage.router):
+    for r in (
+        health.router,
+        auth.router,
+        chat.router,
+        usage.router,
+        files.router,
+        tasks.router,
+        studio.router,
+        billing.router,
+        workspaces.router,
+        admin.router,
+    ):
         app.include_router(r)
     return app
 

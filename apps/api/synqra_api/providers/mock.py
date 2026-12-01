@@ -20,6 +20,9 @@ class MockProvider:
             "usage metering and credits — works without API keys. Add a provider key and enable a "
             "model in config/models.yaml to get real answers."
         )
+        if request.system and "<documents>" in request.system:
+            first = request.system.split('<source id="1"', 1)[1].split(">", 1)[1].split("</source>", 1)[0].strip()
+            reply += f'\n\nFrom your documents [1]: "{first[:200]}"'
         words = reply.split(" ")
         for i, word in enumerate(words):
             if self.delay:

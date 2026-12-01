@@ -1,0 +1,51 @@
+# Agent templates (bounded workflows). Step types: planner, researcher, knowledge, analyst, writer,
+# document, reviewer, action. `action` steps ALWAYS require human approval before they run.
+limits:
+  max_steps: 12
+  max_searches_per_step: 3
+
+templates:
+  market_brief:
+    name: Market brief → slide deck
+    description: Researches a market, analyses findings and builds a deck, then asks before sharing it.
+    steps:
+      - {type: planner, title: Break the goal into research questions and acceptance criteria}
+      - {type: researcher, title: Search permitted sources and capture citations}
+      - {type: analyst, title: Compare evidence and list assumptions}
+      - {type: writer, title: Write the brief with citations}
+      - {type: document, title: Build the slide deck, format: pptx}
+      - {type: reviewer, title: Check facts, format and completeness}
+      - {type: action, title: Share the deck to a team channel, action: post_message}
+
+  proposal_from_files:
+    name: Proposal from my files
+    description: Reads your uploaded briefs and pricing, drafts a proposal, and emails it only after approval.
+    steps:
+      - {type: planner, title: Outline the proposal sections}
+      - {type: knowledge, title: Retrieve the brief and pricing from workspace files}
+      - {type: writer, title: Draft the proposal}
+      - {type: document, title: Export the proposal, format: docx}
+      - {type: reviewer, title: Check totals, tone and completeness}
+      - {type: action, title: Email the proposal to the client, action: send_email}
+
+  weekly_summary:
+    name: Weekly summary from files
+    description: Pulls figures from your files, computes trends with deterministic maths and drafts an update.
+    steps:
+      - {type: planner, title: Define metrics and period}
+      - {type: knowledge, title: Retrieve the latest figures from workspace files}
+      - {type: analyst, title: Compute changes with deterministic calculations}
+      - {type: writer, title: Write a one-page summary}
+      - {type: document, title: Export the summary, format: pdf}
+      - {type: action, title: Post the summary to a team channel, action: post_message}
+
+  custom:
+    name: Custom objective
+    description: Plans, researches and writes a deliverable for any objective. No external actions.
+    steps:
+      - {type: planner, title: Plan the work}
+      - {type: researcher, title: Gather evidence}
+      - {type: analyst, title: Analyse findings}
+      - {type: writer, title: Write the deliverable}
+      - {type: document, title: Export the deliverable, format: docx}
+      - {type: reviewer, title: Review for accuracy and completeness}

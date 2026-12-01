@@ -44,11 +44,11 @@ The defensible value is the orchestration layer — routing, context, agents, ev
 | 1 | Auth, users, workspaces, roles, migrations | ✅ (dev auth; Cognito/OIDC in Sprint 8 hardening) |
 | 2 | Provider interface, 3 adapters + mock, unified SSE chat, history | ✅ |
 | 3 | Usage events, cost estimation, credit ledger, limits | ✅ (admin provider config: next) |
-| 4 | S3 uploads, scanning, extraction, file Q&A | ⏳ |
-| 5 | Research connector, citations, export | ⏳ |
-| 6 | Router evaluation harness, model comparison, fallback hardening | ⏳ (basic router + fallback done) |
-| 7 | LangGraph agents, checkpoints, approvals, audit | ⏳ |
-| 8 | Subscriptions, team UI, mobile core journeys | ⏳ |
+| 4 | S3 uploads, scanning, extraction, file Q&A | ✅ |
+| 5 | Research connector, citations, export | ✅ |
+| 6 | Router evaluation harness, model comparison, fallback hardening | ✅ |
+| 7 | Agents with durable checkpoints, approvals, audit (own engine; ADR 0008) | ✅ |
+| 8 | Subscriptions, team UI, mobile core journeys | ✅ |
 | 9 | AWS staging, load/security tests, runbooks, beta | ⏳ — requires approval |
 
 ## 6. Plans (indicative, INR)

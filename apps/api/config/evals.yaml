@@ -1,0 +1,26 @@
+# Offline evaluation set (blueprint §8). Run: python -m synqra_api.evals [--models id1,id2] [--out results.json]
+# Each case is graded by deterministic checks. Grow to 30+ cases per task category before tuning routing weights.
+cases:
+  - id: writing-email-1
+    intent: writing
+    prompt: Draft a three-sentence email announcing a product launch on 1 March.
+    must_include: ["1 March"]
+    max_chars: 1200
+  - id: coding-dedupe-1
+    intent: coding
+    prompt: Write a Python function named dedupe that removes duplicates from a list while keeping order.
+    must_include: ["def dedupe"]
+  - id: summarise-1
+    intent: summarise
+    prompt: "Summarise in one sentence: The board approved a 12% budget increase for marketing in Q3, mainly for digital ads."
+    must_include: ["12%"]
+    max_chars: 400
+  - id: reasoning-1
+    intent: reasoning
+    prompt: A plan costs 799 per month. A user upgrades from 299. What is the monthly difference? Answer with the number.
+    must_include: ["500"]
+  - id: chat-1
+    intent: chat
+    prompt: What is the capital of France? One word.
+    must_include: ["Paris"]
+    max_chars: 200

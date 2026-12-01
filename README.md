@@ -5,23 +5,32 @@
 > Working brand name, subject to trademark and domain clearance.
 
 ## Status
+All blueprint modules are implemented and tested with mock providers; nothing is deployed yet.
 
-| Sprint | Scope | State |
-|---|---|---|
-| 0 | Architecture, ADRs, threat model, repo scaffold, CI | Done |
-| 1–3 (first slice) | Sign-up → chat → provider adapter → router → SSE streaming → usage event → credit ledger → cost display | Done (mock providers by default) |
-| 4+ | Files, research, RAG, agents, billing provider, mobile, AWS | Planned — see `docs/PRD.md` |
+| Module | API | Web | Mobile |
+|---|---|---|---|
+| Auth, workspaces, tenancy | ✅ | ✅ | ✅ sign-in |
+| Unified chat, routing, fallback, SSE, credits | ✅ | ✅ Simple/Expert | ✅ |
+| Model comparison, feedback, offline evals | ✅ | ✅ | — |
+| Files + knowledge bases (RAG with citations) | ✅ | ✅ | planned |
+| Research with citations | ✅ | ✅ | ✅ |
+| Agents with approvals | ✅ | ✅ | ✅ approve/reject |
+| Studio (images, DOCX/PPTX/XLSX/PDF) | ✅ | ✅ | — |
+| Billing (plans, top-ups, Razorpay), teams, admin | ✅ | ✅ | usage only |
+| Data export / account deletion, retention | ✅ | ✅ | — |
+| AWS infrastructure (Terraform) + deploy workflow | ✅ code | — | — |
 
-No cloud infrastructure is created by this repository yet. AWS provisioning (Terraform) waits for explicit approval.
+**Waiting on you:** provider API keys, Razorpay keys, an AWS account and domain, then `infra/README.md`.
 
 ## Repository layout
 
 ```
 apps/api      Python FastAPI modular monolith (Pydantic, SQLAlchemy 2 async, Alembic)
 apps/web      Next.js + TypeScript web client
+apps/mobile   Flutter Android/iOS client
 docs          PRD, architecture, threat model, API contracts, data model, ADRs
-infra         Infrastructure-as-code (placeholder until approved)
-.github       CI: lint, type-check, tests, web build
+infra         Terraform for AWS (not applied) + runbooks
+.github       CI (API, web, mobile, Terraform, secret scan) and a manual Deploy workflow
 ```
 
 ## Quick start (local)

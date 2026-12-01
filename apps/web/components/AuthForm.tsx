@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { ApiError, api, tokenStore } from "@/lib/api";
+import { ApiError, api, tokenStore, workspaceStore } from "@/lib/api";
 
 export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
+  const params = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -20,7 +21,9 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
     try {
       const res = mode === "signup" ? await api.signup(email, password, name) : await api.login(email, password);
       tokenStore.set(res.access_token);
-      router.replace("/");
+      workspaceStore.set(res.workspace_id);
+      const next = params.get("next");
+      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not reach the SYNQRA API");
     } finally {

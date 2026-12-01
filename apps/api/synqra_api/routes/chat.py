@@ -4,21 +4,26 @@ import json
 import time
 import uuid
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from .. import llm
 from ..billing import cost_credits, current_balance, estimate_credits, post_ledger
+from ..billing.plans import check_member_cap, require_feature
 from ..config import get_settings
 from ..db import session_scope
 from ..deps import ContextDep, SessionDep
 from ..errors import APIError
-from ..models import Conversation, Message, TenantSettings, UsageEvent
+from ..files.retrieval import build_context, search
+from ..models import Conversation, Feedback, Message, Task, TenantSettings, UsageEvent
 from ..providers import ChatMessage, GenerateRequest, ProviderError, Usage, get_registry
 from ..providers.base import estimate_tokens
 from ..providers.registry import ModelSpec
+from ..ratelimit import check_rate_limit
 from ..routing import route
 from ..schemas import ChatIn, ConversationOut, MessageOut, ModelOut
 
@@ -62,6 +67,10 @@ async def _conversation(session: SessionDep, ctx: ContextDep, conv_id: uuid.UUID
 @router.post("/chat/completions")
 async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingResponse:
     settings, registry = get_settings(), get_registry()
+    await check_rate_limit(f"chat:{ctx.user.id}")
+    await check_member_cap(session, ctx.workspace.id, ctx.user.id)
+    if ctx.role == "viewer":
+        raise APIError(403, "forbidden_role", "Viewers cannot start chats in this workspace")
 
     if body.conversation_id:
         conv = await _conversation(session, ctx, body.conversation_id)
@@ -87,7 +96,20 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
     )[::-1]
     messages = [ChatMessage(role="user" if m.role == "user" else "assistant", content=m.content) for m in history]
     messages.append(ChatMessage(role="user", content=body.message))
-    input_estimate = estimate_tokens(SYSTEM_PROMPT + "".join(m.content for m in messages))
+
+    system = SYSTEM_PROMPT
+    citations: list[dict[str, Any]] = []
+    if body.knowledge_base_ids or body.file_ids:
+        hits = await search(
+            session, ctx.workspace.id, ctx.user.id, body.message, kb_ids=body.knowledge_base_ids, file_ids=body.file_ids
+        )
+        if hits:
+            system = SYSTEM_PROMPT + "\n\n" + build_context(hits)
+            citations = [
+                {"n": i, "file_id": h.file_id, "filename": h.filename, "location": h.location}
+                for i, h in enumerate(hits, start=1)
+            ]
+    input_estimate = estimate_tokens(system + "".join(m.content for m in messages))
 
     tenant = await session.get(TenantSettings, ctx.workspace.id)
     decision = route(
@@ -116,6 +138,8 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
         usage: Usage | None = None
         used: ModelSpec | None = None
         error: ProviderError | None = None
+        if citations:
+            yield sse("citations", {"sources": citations})
         for attempt, spec in enumerate(chain):
             used, error = spec, None
             yield sse(
@@ -133,7 +157,7 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
             )
             try:
                 req = GenerateRequest(
-                    model_id=spec.id, messages=messages, system=SYSTEM_PROMPT, max_tokens=settings.max_output_tokens
+                    model_id=spec.id, messages=messages, system=system, max_tokens=settings.max_output_tokens
                 )
                 async for chunk in registry.provider_for(spec).stream(req):
                     if chunk.text:
@@ -228,3 +252,82 @@ async def conversation_messages(conv_id: uuid.UUID, session: SessionDep, ctx: Co
         .order_by(Message.created_at)
     )
     return list(rows.all())
+
+
+class CompareIn(BaseModel):
+    message: str = Field(min_length=1, max_length=16_000)
+    model_ids: list[str] = Field(min_length=2, max_length=3)
+
+
+@router.post("/chat/compare")
+async def compare(body: CompareIn, session: SessionDep, ctx: ContextDep) -> list[dict[str, Any]]:
+    """Expert mode: run the same prompt on 2–3 chosen models and return outputs with cost and latency."""
+    require_feature(ctx.workspace.plan_id, "compare")
+    await check_member_cap(session, ctx.workspace.id, ctx.user.id)
+    await check_rate_limit(f"chat:{ctx.user.id}")
+    results: list[dict[str, Any]] = []
+    for model_id in dict.fromkeys(body.model_ids):
+        started = time.monotonic()
+        try:
+            r = await llm.generate(
+                session,
+                workspace_id=ctx.workspace.id,
+                user_id=ctx.user.id,
+                prompt=body.message,
+                system=SYSTEM_PROMPT,
+                model_id=model_id,
+            )
+            results.append(
+                {
+                    "model_id": r.model_id,
+                    "provider": r.provider,
+                    "text": r.text,
+                    "credits": r.credits,
+                    "input_tokens": r.usage.input_tokens,
+                    "output_tokens": r.usage.output_tokens,
+                    "latency_ms": int((time.monotonic() - started) * 1000),
+                    "error": None,
+                }
+            )
+        except llm.NoCredits as exc:
+            raise APIError(402, "insufficient_credits", "Not enough credits for this comparison") from exc
+        except ProviderError as exc:
+            results.append({"model_id": model_id, "error": exc.message})
+    await session.commit()
+    return results
+
+
+class FeedbackIn(BaseModel):
+    rating: Literal["up", "down", "prefer"]
+    message_id: uuid.UUID | None = None
+    task_id: uuid.UUID | None = None
+    model_id: str | None = Field(default=None, max_length=120)
+    reason: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/feedback", status_code=201)
+async def feedback(body: FeedbackIn, session: SessionDep, ctx: ContextDep) -> dict[str, str]:
+    model_id = body.model_id
+    if body.message_id:
+        msg = await session.scalar(
+            select(Message).where(Message.id == body.message_id, Message.workspace_id == ctx.workspace.id)
+        )
+        if msg is None:
+            raise APIError(404, "not_found", "Message not found")
+        model_id = model_id or msg.model_id
+    if body.task_id:
+        t = await session.scalar(select(Task).where(Task.id == body.task_id, Task.workspace_id == ctx.workspace.id))
+        if t is None:
+            raise APIError(404, "not_found", "Task not found")
+    fb = Feedback(
+        workspace_id=ctx.workspace.id,
+        user_id=ctx.user.id,
+        message_id=body.message_id,
+        task_id=body.task_id,
+        model_id=model_id,
+        rating=body.rating,
+        reason=body.reason,
+    )
+    session.add(fb)
+    await session.commit()
+    return {"id": str(fb.id)}

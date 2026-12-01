@@ -87,3 +87,36 @@ models:
     reliability: 0.975
     fit: 0.88
     quality: {chat: 0.86, writing: 0.84, coding: 0.86, reasoning: 0.88, summarise: 0.90, research: 0.90}
+
+# Embedding models for knowledge bases (RAG). A knowledge base keeps the model it was built with.
+embeddings:
+  default: mock-embed          # switch to a real model once its key is set; existing KBs keep theirs
+  models:
+    - id: mock-embed
+      provider: mock
+      dims: 256
+      price: 0                 # credits per 1K tokens
+      enabled: true
+    - id: text-embedding-3-small
+      provider: openai
+      dims: 1536
+      price: 1
+      enabled: true            # requires OPENAI_API_KEY; verify the model ID first
+    - id: SET_GEMINI_EMBEDDING_MODEL_ID
+      provider: gemini
+      dims: 768
+      price: 1
+      enabled: false
+
+# Image generation for Studio. Check output rights, safety controls and price before enabling a real model.
+images:
+  default: mock-image
+  models:
+    - id: mock-image
+      provider: mock
+      price: 50                 # credits per image
+      enabled: true
+    - id: gpt-image-1
+      provider: openai
+      price: 400
+      enabled: true             # requires OPENAI_API_KEY; verify model ID and pricing first

@@ -17,4 +17,15 @@ void main() {
     expect(formatCredits(20000), '20,000');
     expect(formatCredits(1234567), '12,34,567');
   });
+
+  test('parses file status from the API', () {
+    final f = FileItem.fromJson({
+      'id': 'f1', 'filename': 'plan.pdf', 'status': 'processing', 'size_bytes': 2048, 'error': null, 'chunk_count': 0,
+    });
+    expect(f.pending, isTrue);
+    expect(f.ready, isFalse);
+    expect(formatBytes(f.sizeBytes), '2 KB');
+    expect(FileItem.fromJson({'id': 'f2', 'filename': 'x.txt', 'status': 'ready', 'size_bytes': 10}).ready, isTrue);
+    expect(uploadExtensions, contains('xlsx'));
+  });
 }

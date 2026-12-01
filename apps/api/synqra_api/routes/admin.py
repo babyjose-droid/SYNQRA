@@ -220,3 +220,25 @@ async def platform_tenants(session: SessionDep, user: UserDep) -> list[dict[str,
         }
         for w in rows
     ]
+
+
+@router.get("/platform/outbox")
+async def platform_outbox(session: SessionDep, user: UserDep, limit: int = 50) -> list[dict[str, Any]]:
+    """Recent transactional emails and their delivery status (support and dev)."""
+    _platform(user)
+    from ..models import EmailOutbox
+
+    rows = await session.scalars(select(EmailOutbox).order_by(EmailOutbox.created_at.desc()).limit(min(limit, 200)))
+    return [
+        {
+            "id": e.id,
+            "to": e.to_address,
+            "subject": e.subject,
+            "kind": e.kind,
+            "status": e.status,
+            "backend": e.backend,
+            "created_at": e.created_at,
+            "body": e.body_text if e.backend == "outbox" else None,
+        }
+        for e in rows.all()
+    ]

@@ -347,3 +347,37 @@ class Invite(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
+
+
+class EmailOutbox(Base):
+    """Every email the platform sends (or would send in dev). Bodies are kept briefly for support/debugging."""
+
+    __tablename__ = "email_outbox"
+    __table_args__ = (Index("ix_email_created", "created_at"),)
+    id: Mapped[uuid.UUID] = _id()
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("workspaces.id"))
+    to_address: Mapped[str] = mapped_column(String(320), nullable=False)
+    subject: Mapped[str] = mapped_column(String(300), nullable=False)
+    body_text: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    backend: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)  # stored | sent | failed
+    provider_message_id: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = _created()
+
+
+class Integration(Base):
+    """A workspace's connection to an external app (OAuth). Tokens are encrypted at rest (Fernet)."""
+
+    __tablename__ = "integrations"
+    __table_args__ = (Index("uq_integration_ws_provider", "workspace_id", "provider", unique=True),)
+    id: Mapped[uuid.UUID] = _id()
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)  # slack | google
+    status: Mapped[str] = mapped_column(String(20), nullable=False)  # connected | revoked | error
+    account_label: Mapped[str | None] = mapped_column(String(200))  # e.g. Slack team name, Gmail address
+    scopes: Mapped[str] = mapped_column(String(500), nullable=False)
+    token_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    connected_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)

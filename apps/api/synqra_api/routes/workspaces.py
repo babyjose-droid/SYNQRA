@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from ..billing.plans import plan
 from ..config import get_settings
 from ..deps import ContextDep, SessionDep, UserDep, require_role
+from ..email import send_email
 from ..errors import APIError
 from ..models import AuditLog, Invite, TenantSettings, User, Workspace, WorkspaceMember, utcnow
 
@@ -188,15 +189,30 @@ async def invite(body: InviteIn, session: SessionDep, ctx: ContextDep) -> dict[s
             metadata_json={"role": body.role},
         )
     )
+    url = f"{get_settings().public_app_url}/invite?token={token}"
+    mail = await send_email(
+        session,
+        to=inv.email,
+        kind="invite",
+        workspace_id=ctx.workspace.id,
+        subject=f"{ctx.user.display_name} invited you to {ctx.workspace.name} on SYNQRA",
+        text=f"{ctx.user.display_name} invited you to join the {ctx.workspace.name} workspace on SYNQRA as "
+        f"{inv.role}.\n\nThe invite expires in 7 days. Sign in or create an account with this email address "
+        "to accept it.",
+        cta=("Accept invite", url),
+    )
     await session.commit()
-    # Email delivery (SES) is wired in infra; the link is returned so admins can share it meanwhile.
-    return {
+    out: dict[str, Any] = {
         "id": inv.id,
         "email": inv.email,
         "role": inv.role,
         "expires_at": inv.expires_at,
-        "accept_url": f"{get_settings().public_app_url}/invite?token={token}",
+        "email_status": mail.status,
     }
+    # Without a live email backend (dev), return the link so the admin can share it by hand.
+    if mail.status != "sent":
+        out["accept_url"] = url
+    return out
 
 
 class AcceptIn(BaseModel):

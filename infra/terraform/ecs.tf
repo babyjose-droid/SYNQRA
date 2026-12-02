@@ -37,6 +37,7 @@ locals {
     { name = "EMAIL_FROM", value = "SYNQRA <no-reply@${var.email_domain}>" },
     { name = "OCR_BACKEND", value = "textract" },
     { name = "LOG_FORMAT", value = "json" },
+    { name = "MODEL_PROVIDERS", value = var.model_providers },
   ]
   api_secrets = concat(
     [

@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     free_plan_credits: int = 20_000
     provider_timeout_seconds: float = 30.0
     max_output_tokens: int = 1024
+    # Comma-separated providers to route to, e.g. "anthropic" to test with Claude only (mock models hidden).
+    # Empty = every enabled model whose provider has a key, plus the mock.
+    model_providers: str = ""
 
     # Jobs: "inline" (run immediately, tests), "local" (in-process asyncio, dev), "sqs" (AWS worker)
     job_mode: str = "local"

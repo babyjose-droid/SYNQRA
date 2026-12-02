@@ -14,3 +14,6 @@ web_desired_count    = 1
 worker_desired_count = 1
 monthly_budget_usd   = 200
 alert_email          = "you@example.com"
+
+# Testing with Claude only until other provider keys are added.
+model_providers = "anthropic"

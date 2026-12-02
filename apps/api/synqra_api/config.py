@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     free_plan_credits: int = 20_000
     provider_timeout_seconds: float = 30.0
     max_output_tokens: int = 1024
+    # Comma-separated providers to route to, e.g. "anthropic" to test with Claude only (mock models hidden).
+    # Empty = every enabled model whose provider has a key, plus the mock.
+    model_providers: str = ""
 
     # Jobs: "inline" (run immediately, tests), "local" (in-process asyncio, dev), "sqs" (AWS worker)
     job_mode: str = "local"
@@ -71,8 +74,15 @@ class Settings(BaseSettings):
     slack_client_secret: str | None = None
     google_client_id: str | None = None
     google_client_secret: str | None = None
+    microsoft_client_id: str | None = None
+    microsoft_client_secret: str | None = None
+    notion_client_id: str | None = None
+    notion_client_secret: str | None = None
+    connector_sync_max_items: int = 500  # per workspace
 
     # OCR for scanned PDFs: "none" or "textract" (requires STORAGE_BACKEND=s3)
+    log_format: str = "text"  # json in AWS
+    log_level: str = "INFO"
     ocr_backend: str = "none"
 
     anthropic_api_key: str | None = None

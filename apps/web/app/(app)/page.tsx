@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useShell } from "@/components/AppShell";
+import Onboarding from "@/components/Onboarding";
 import {
   ApiError, api, fmt, streamChat,
   type Citation, type Conversation, type FileItem, type ModelInfo, type RouteEvent, type UsageEvent,
@@ -158,6 +159,7 @@ export default function ChatPage() {
             <h2 style={{ marginTop: 10 }}>What should we get done?</h2>
             <p className="mute">{mode === "simple" ? "SYNQRA picks a suitable model for each message and shows the cost."
               : "Expert mode: choose a model, or compare up to three side by side."}</p>
+            <Onboarding />
           </div>
         )}
         {items.map((it, i) => {

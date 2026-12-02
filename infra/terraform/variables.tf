@@ -35,6 +35,12 @@ variable "api_domain" {
   type        = string
 }
 
+variable "model_providers" {
+  description = "Limit routing to these providers, comma-separated (e.g. \"anthropic\" while testing with Claude only). Empty = all with keys."
+  type        = string
+  default     = ""
+}
+
 variable "email_domain" {
   description = "Domain verified in SES for transactional email (no-reply@<domain>), e.g. synqra.ai"
   type        = string

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { ApiError, api, fmt, tokenStore, workspaceStore, type Me, type Workspace } from "@/lib/api";
+import FeedbackButton from "./FeedbackButton";
 
 type Shell = { me: Me; workspace: Workspace; balance: number; refreshBalance: () => Promise<void> };
 const ShellContext = createContext<Shell | null>(null);
@@ -76,7 +77,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <b style={{ color: "#fff", textTransform: "capitalize" }}>{workspace.plan_id} plan</b>
             <div className="bar"><i style={{ width: `${Math.min(100, balance / 5000)}%` }} /></div>
             <span>{fmt(balance)} credits left</span>
-            <div style={{ marginTop: 10 }}>
+            <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
+              <FeedbackButton style={{ minHeight: 30, fontSize: 12.5, width: "100%", background: "transparent", color: "#CBD5E1", borderColor: "#2A3550" }} />
               <button className="btn" style={{ minHeight: 30, fontSize: 12.5, width: "100%", background: "transparent", color: "#CBD5E1", borderColor: "#2A3550" }}
                 onClick={() => { tokenStore.clear(); workspaceStore.clear(); router.replace("/login"); }}>
                 Log out {me.display_name}

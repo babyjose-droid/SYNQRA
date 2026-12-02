@@ -1,0 +1,39 @@
+# Budget-capped check against REAL model providers: one tiny prompt per enabled model (≤16 output tokens),
+# then one end-to-end chat through SYNQRA on Claude (≤64 output tokens). Total cost: well under ₹5 per run.
+# Manual only; never runs on pull requests, so CI stays on mock providers. Uses the environment's secrets.
+name: Live provider smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub environment holding the provider keys
+        type: choice
+        options: [dev, staging]
+        default: dev
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 10
+    defaults: {run: {working-directory: apps/api}}
+    env:
+      JWT_SECRET: smoke-test-secret-not-used-for-auth-000
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: apps/api/pyproject.toml}
+      - run: pip install -e .
+      - name: One tiny prompt per enabled model
+        run: python -m synqra_api.cli live-smoke 16
+      - name: End-to-end chat through SYNQRA on Claude
+        if: ${{ env.ANTHROPIC_API_KEY != '' }}
+        env:
+          LIVE_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          pip install -e ".[dev]"
+          pytest -q -s tests/test_claude.py -k live

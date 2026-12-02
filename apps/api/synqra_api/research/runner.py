@@ -3,6 +3,7 @@
 import re
 import uuid
 
+from ..analytics import track
 from ..billing import current_balance, post_ledger
 from ..config import get_settings
 from ..db import bind_workspace, session_scope
@@ -166,6 +167,7 @@ async def run_research(payload: dict[str, str]) -> None:
                         s, task, step, {"cited": len(cited), "invalid": invalid}, status="done" if not invalid else "failed"
                     )
             task.status = "completed"
+            track(s, "task_completed", task.workspace_id, task.created_by, task_type="research")
             await s.commit()
         except Stop:
             if step is not None and step.status == "running":

@@ -35,6 +35,45 @@ class _UsageScreenState extends State<UsageScreen> {
     }
   }
 
+  Future<void> _feedback() async {
+    final ctrl = TextEditingController();
+    var kind = 'idea';
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Tell us what you think'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Wrap(spacing: 6, children: [
+              for (final k in const ['idea', 'bug', 'praise', 'other'])
+                ChoiceChip(label: Text(k), selected: kind == k, onSelected: (_) => setLocal(() => kind = k)),
+            ]),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ctrl,
+              minLines: 3,
+              maxLines: 6,
+              maxLength: 2000,
+              decoration: const InputDecoration(hintText: 'What happened, or what would help you?'),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send')),
+          ],
+        ),
+      ),
+    );
+    final text = ctrl.text.trim();
+    if (send != true || text.length < 3) return;
+    try {
+      await Api.instance.post('/v1/feedback/product', {'kind': kind, 'text': text, 'page': 'mobile'});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Thank you for the feedback')));
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   Future<void> _logout() async {
     await Api.instance.logout();
     if (!mounted) return;
@@ -71,6 +110,12 @@ class _UsageScreenState extends State<UsageScreen> {
         for (final e in (u?['events'] as List? ?? const []).take(20))
           ListTile(dense: true, title: Text('${e['intent']} · ${e['model_id']}'), trailing: Text('${e['credits']} cr')),
         const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: _feedback,
+          icon: const Icon(Icons.feedback_outlined),
+          label: const Text('Send feedback'),
+        ),
+        const SizedBox(height: 8),
         OutlinedButton.icon(onPressed: _logout, icon: const Icon(Icons.logout), label: const Text('Log out')),
       ]),
     );

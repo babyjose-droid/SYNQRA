@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from ._sse import post_sse
-from .base import GenerateRequest, StreamChunk, Usage
+from .base import GenerateRequest, ProviderError, StreamChunk, Usage
 
 
 class AnthropicProvider:
@@ -35,4 +35,8 @@ class AnthropicProvider:
                     yield StreamChunk(text=text)
             elif kind == "message_delta":
                 output_tokens = int(event.get("usage", {}).get("output_tokens", output_tokens))
+            elif kind == "error":
+                # e.g. overloaded_error mid-stream: retryable, the router falls back if no text was sent yet
+                err = str(event.get("error", {}).get("type", "error"))
+                raise ProviderError(f"Anthropic stream error ({err})", retryable=err != "invalid_request_error")
         yield StreamChunk(usage=Usage(input_tokens, output_tokens))

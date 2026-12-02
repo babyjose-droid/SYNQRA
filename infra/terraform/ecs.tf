@@ -36,6 +36,8 @@ locals {
     { name = "EMAIL_BACKEND", value = "ses" },
     { name = "EMAIL_FROM", value = "SYNQRA <no-reply@${var.email_domain}>" },
     { name = "OCR_BACKEND", value = "textract" },
+    { name = "LOG_FORMAT", value = "json" },
+    { name = "MODEL_PROVIDERS", value = var.model_providers },
   ]
   api_secrets = concat(
     [
@@ -44,7 +46,8 @@ locals {
     ],
     [for k in ["JWT_SECRET", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "TAVILY_API_KEY",
       "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET",
-      "INTEGRATIONS_ENCRYPTION_KEY", "SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] :
+      "INTEGRATIONS_ENCRYPTION_KEY", "SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+      "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "NOTION_CLIENT_ID", "NOTION_CLIENT_SECRET"] :
     { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }]
   )
   logs = { for k, g in aws_cloudwatch_log_group.app : k => {
@@ -171,6 +174,12 @@ resource "aws_ecs_service" "api" {
   deployment_circuit_breaker {
     enable   = true
     rollback = true
+  }
+  # Roll a deployment back automatically if errors spike while it is in progress.
+  alarms {
+    enable      = true
+    rollback    = true
+    alarm_names = [aws_cloudwatch_metric_alarm.main["alb-5xx"].alarm_name, aws_cloudwatch_metric_alarm.main["api-5xx-app"].alarm_name]
   }
   lifecycle {
     ignore_changes = [task_definition, desired_count] # deployments and autoscaling own these

@@ -7,6 +7,7 @@ import logging
 from . import handlers  # noqa: F401  (registers job handlers)
 from .config import get_settings
 from .jobs import run_job
+from .observability import configure_logging
 
 log = logging.getLogger("synqra.worker")
 
@@ -34,5 +35,5 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    configure_logging("worker")
     asyncio.run(main())

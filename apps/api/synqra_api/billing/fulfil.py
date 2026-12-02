@@ -5,6 +5,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..analytics import track
 from ..models import AuditLog, Payment, Subscription, Workspace, utcnow
 from .credits import post_ledger
 
@@ -39,6 +40,7 @@ async def fulfil(session: AsyncSession, order_id: str, payment_id: str) -> bool:
     await post_ledger(
         session, pay.workspace_id, "topup" if pay.kind == "topup" else "grant", pay.credits, reference_id=f"payment:{pay.id}"
     )
+    track(session, "payment_captured", pay.workspace_id, pay.created_by, kind=pay.kind, plan=pay.item_id)
     session.add(
         AuditLog(
             workspace_id=pay.workspace_id,

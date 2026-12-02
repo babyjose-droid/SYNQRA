@@ -47,6 +47,7 @@ class Registry:
         embedding_models: list[EmbeddingSpec] | None = None,
         embedders: dict[str, Embedder] | None = None,
         default_embedding: str = "mock-embed",
+        only_providers: set[str] | None = None,
     ):
         self.models = models
         self.routing = routing
@@ -54,6 +55,7 @@ class Registry:
         self.embedding_models = embedding_models or []
         self.embedders = embedders or {"mock": MockEmbedder()}
         self.default_embedding = default_embedding
+        self.only_providers = only_providers
 
     def embedding(self, model_id: str | None = None) -> EmbeddingSpec:
         """The requested (or default) embedding model, if enabled and its provider is configured."""
@@ -67,8 +69,14 @@ class Registry:
         return self.embedders[spec.provider]
 
     def available(self) -> list[ModelSpec]:
-        """Enabled models whose provider is configured (has a key, or is the mock)."""
-        return [m for m in self.models if m.enabled and m.provider in self.providers]
+        """Enabled models whose provider is configured (has a key, or is the mock), limited to MODEL_PROVIDERS."""
+        return [
+            m
+            for m in self.models
+            if m.enabled
+            and m.provider in self.providers
+            and (self.only_providers is None or m.provider in self.only_providers)
+        ]
 
     def get(self, model_id: str) -> ModelSpec | None:
         return next((m for m in self.available() if m.id == model_id), None)
@@ -125,7 +133,10 @@ def load_registry(path: Path, settings: Settings, providers: dict[str, ModelProv
         embedders["openai"] = OpenAIEmbedder(settings.openai_api_key, settings.provider_timeout_seconds)
     if settings.gemini_api_key:
         embedders["gemini"] = GeminiEmbedder(settings.gemini_api_key, settings.provider_timeout_seconds)
-    return Registry(models, routing, providers, embedding_models, embedders, str(emb_raw["default"]))
+    only = {p.strip() for p in settings.model_providers.split(",") if p.strip()} or None
+    if only and not any(p in providers for p in only):
+        raise RuntimeError(f"MODEL_PROVIDERS={settings.model_providers!r} but none of them has an API key configured")
+    return Registry(models, routing, providers, embedding_models, embedders, str(emb_raw["default"]), only)
 
 
 @lru_cache

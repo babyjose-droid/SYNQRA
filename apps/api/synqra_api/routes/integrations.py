@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
+from ..analytics import track
 from ..config import get_settings
 from ..deps import ContextDep, SessionDep, require_role
 from ..errors import APIError
@@ -15,14 +16,22 @@ from ..integrations.secrets import seal, unseal
 from ..models import AuditLog, Integration, WorkspaceMember, utcnow
 
 router = APIRouter(prefix="/v1/integrations", tags=["integrations"])
-Provider = Literal["slack", "google"]
-LABELS = {"slack": "Slack", "google": "Gmail"}
+Provider = Literal["slack", "google", "gdrive", "microsoft", "notion"]
+LABELS = {
+    "slack": "Slack",
+    "google": "Gmail",
+    "gdrive": "Google Drive",
+    "microsoft": "OneDrive & SharePoint",
+    "notion": "Notion",
+}
+KIND = {"slack": "action", "google": "action", "gdrive": "documents", "microsoft": "documents", "notion": "documents"}
 
 
 def _out(provider: str, row: Integration | None) -> dict[str, Any]:
     return {
         "provider": provider,
         "name": LABELS[provider],
+        "kind": KIND[provider],
         "available": oauth.configured(provider),
         "status": row.status if row else "not_connected",
         "account": row.account_label if row else None,
@@ -82,6 +91,7 @@ async def callback(
         )
         session.add(row)
     row.status, row.account_label, row.scopes = "connected", label[:200], scopes[:500]
+    track(session, "integration_connected", st.workspace_id, st.user_id, provider=provider)
     row.token_encrypted, row.connected_by, row.updated_at = seal(bundle), st.user_id, utcnow()
     session.add(
         AuditLog(

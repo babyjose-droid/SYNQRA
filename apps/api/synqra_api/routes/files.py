@@ -1,6 +1,5 @@
 """Files and knowledge bases."""
 
-import hashlib
 import uuid
 from typing import Annotated
 
@@ -11,8 +10,9 @@ from sqlalchemy import delete, select
 from ..config import get_settings
 from ..deps import Context, ContextDep, SessionDep, require_role
 from ..errors import APIError
+from ..files.ingest import save_file
 from ..files.retrieval import accessible_kbs, search
-from ..files.validate import UploadRejected, detect
+from ..files.validate import UploadRejected
 from ..jobs import enqueue
 from ..models import AuditLog, DocumentChunk, File, KnowledgeBase
 from ..providers import get_registry
@@ -106,37 +106,19 @@ async def upload_file(
     data = await file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise APIError(413, "file_too_large", f"Files must be under {settings.max_upload_bytes // (1024 * 1024)} MB")
-    filename = (file.filename or "upload").replace("/", "_").replace("\\", "_")[:200]
+    kb = await _kb(session, ctx, knowledge_base_id) if knowledge_base_id else None
+    return await store_upload(session, ctx, file.filename or "upload", data, kb)
+
+
+async def store_upload(
+    session: SessionDep, ctx: Context, filename: str, data: bytes, kb: KnowledgeBase | None = None
+) -> File:
+    """Validate, store and queue a file for scanning and indexing. Shared by uploads and the onboarding sample."""
+    kb = kb or await default_kb(session, ctx)
     try:
-        _, mime = detect(filename, data)
+        f = await save_file(session, workspace_id=ctx.workspace.id, user_id=ctx.user.id, filename=filename, data=data, kb=kb)
     except UploadRejected as exc:
         raise APIError(415, "unsupported_file", str(exc)) from exc
-    kb = await _kb(session, ctx, knowledge_base_id) if knowledge_base_id else await default_kb(session, ctx)
-
-    f = File(
-        workspace_id=ctx.workspace.id,
-        knowledge_base_id=kb.id,
-        uploaded_by=ctx.user.id,
-        filename=filename,
-        mime_type=mime,
-        size_bytes=len(data),
-        checksum=hashlib.sha256(data).hexdigest(),
-        storage_key="",
-    )
-    session.add(f)
-    await session.flush()
-    f.storage_key = f"ws/{ctx.workspace.id}/{f.id}/{filename}"
-    await get_storage().put(f.storage_key, data, mime)
-    session.add(
-        AuditLog(
-            workspace_id=ctx.workspace.id,
-            actor_id=ctx.user.id,
-            action="file.upload",
-            resource_type="file",
-            resource_id=str(f.id),
-            metadata_json={"size": len(data)},
-        )
-    )
     await session.commit()
     await enqueue("file.process", {"file_id": str(f.id)})
     await session.refresh(f)

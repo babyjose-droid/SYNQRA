@@ -13,6 +13,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..analytics import track
 from ..billing import current_balance, post_ledger
 from ..config import API_ROOT
 from ..db import bind_workspace, session_scope
@@ -324,6 +325,7 @@ async def run_agent(payload: dict[str, str]) -> None:
                 if not await _run_step(s, task, step, steps):
                     return
             task.status = "completed"
+            track(s, "task_completed", task.workspace_id, task.created_by, task_type="agent")
             await s.commit()
         except Stop:
             if step is not None and step.status == "running":

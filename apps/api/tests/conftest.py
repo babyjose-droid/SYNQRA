@@ -8,9 +8,9 @@ os.environ["JOB_MODE"] = "inline"
 os.environ["STORAGE_BACKEND"] = "local"
 os.environ["LOCAL_STORAGE_DIR"] = tempfile.mkdtemp(prefix="synqra-files-")
 os.environ["JWT_SECRET"] = "test-secret-that-is-at-least-32-chars-long"
-os.environ.pop("ANTHROPIC_API_KEY", None)
-os.environ.pop("OPENAI_API_KEY", None)
-os.environ.pop("GEMINI_API_KEY", None)
+# Empty values (not just unset) so a developer's apps/api/.env can never make tests call real, paid APIs.
+for _k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "TAVILY_API_KEY", "MODEL_PROVIDERS"):
+    os.environ[_k] = ""
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402

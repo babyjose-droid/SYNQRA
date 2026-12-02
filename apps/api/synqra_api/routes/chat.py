@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from .. import llm
+from ..analytics import track
 from ..billing import cost_credits, current_balance, estimate_credits, post_ledger
 from ..billing.plans import check_member_cap, require_feature
 from ..config import get_settings
@@ -24,6 +25,7 @@ from ..providers import ChatMessage, GenerateRequest, ProviderError, Usage, get_
 from ..providers.base import estimate_tokens
 from ..providers.registry import ModelSpec
 from ..ratelimit import check_rate_limit
+from ..routing import health as provider_health
 from ..routing import route
 from ..schemas import ChatIn, ConversationOut, MessageOut, ModelOut
 
@@ -155,6 +157,7 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
                     "fallback_model_id": chain[attempt + 1].id if attempt + 1 < len(chain) else None,
                 },
             )
+            call_started = time.monotonic()
             try:
                 req = GenerateRequest(
                     model_id=spec.id, messages=messages, system=system, max_tokens=settings.max_output_tokens
@@ -165,8 +168,10 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
                         yield sse("token", {"text": chunk.text})
                     if chunk.usage:
                         usage = chunk.usage
+                provider_health.record_success(spec.provider, spec.id, (time.monotonic() - call_started) * 1000)
                 break
             except ProviderError as exc:
+                provider_health.record_failure(spec.provider, spec.id, exc.retryable)
                 error = exc
                 if text_parts or not exc.retryable:
                     break  # never silently switch models mid-answer
@@ -211,6 +216,8 @@ async def chat(body: ChatIn, session: SessionDep, ctx: ContextDep) -> StreamingR
             s.add(event)
             await s.flush()
             entry = await post_ledger(s, ws_id, "debit", -credits, reference_id=f"usage:{event.id}")
+            if text:
+                track(s, "chat_completed", ws_id, user_id, intent=decision.intent)
             await s.commit()
 
         yield sse(

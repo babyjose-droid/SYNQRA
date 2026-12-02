@@ -83,7 +83,7 @@ async def test_invite_email_goes_to_outbox(client: httpx.AsyncClient) -> None:
 async def test_integrations_unavailable_without_config(client: httpx.AsyncClient) -> None:
     s = await signup(client)
     lst = (await client.get("/v1/integrations", headers=s["headers"])).json()["data"]
-    assert {i["provider"] for i in lst} == {"slack", "google"}
+    assert {i["provider"] for i in lst} == {"slack", "google", "gdrive", "microsoft", "notion"}
     assert all(i["status"] == "not_connected" and not i["available"] for i in lst)
     r = await client.post("/v1/integrations/slack/connect", headers=s["headers"])
     assert r.status_code == 409

@@ -59,6 +59,15 @@ Open http://localhost:3000, sign up, and chat. With no provider keys set, the **
 
 To use real models, set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and/or `GEMINI_API_KEY` and enable the matching entries in `apps/api/config/models.yaml`. Verify current model IDs, pricing and data-processing terms with each provider first.
 
+### Testing with Claude (current setup)
+1. Create an API key in the Anthropic Console (console.anthropic.com). Set a monthly spend limit there for testing.
+2. Put it **only** in places that stay private — never in chat, issues or commits:
+   - local: in `apps/api/.env` add `ANTHROPIC_API_KEY=...`, `MODEL_PROVIDERS=anthropic` and `MAX_OUTPUT_TOKENS=512`;
+   - GitHub: Settings → Environments → `dev` → secret `ANTHROPIC_API_KEY`, then run **Actions → Live provider smoke test**;
+   - AWS (later): the `ANTHROPIC_API_KEY` field of the app secret in Secrets Manager (`model_providers = "anthropic"` is already set for dev/staging).
+3. With `MODEL_PROVIDERS=anthropic`, every request is routed across Claude Opus, Sonnet and Haiku (by task and cost), with automatic fallback between them; the mock models are hidden.
+4. File search uses the built-in mock embeddings until an OpenAI or Gemini key is added (answers still cite your files; ranking improves with real embeddings).
+
 ## Tests
 
 ```bash

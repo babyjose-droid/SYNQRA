@@ -10,10 +10,21 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import case, func, or_, select
 
+from ..analytics import VALUE_EVENTS
 from ..billing import current_balance
 from ..deps import ContextDep, SessionDep, UserDep, require_role
 from ..errors import APIError
-from ..models import AuditLog, TenantSettings, UsageEvent, User, Workspace, WorkspaceMember, utcnow
+from ..models import (
+    AuditLog,
+    ProductEvent,
+    ProductFeedback,
+    TenantSettings,
+    UsageEvent,
+    User,
+    Workspace,
+    WorkspaceMember,
+    utcnow,
+)
 from ..providers import get_registry
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
@@ -299,4 +310,125 @@ async def platform_outbox(session: SessionDep, user: UserDep, limit: int = 50) -
             "body": e.body_text if e.backend == "outbox" else None,
         }
         for e in rows.all()
+    ]
+
+
+@router.get("/platform/kpis")
+async def platform_kpis(session: SessionDep, user: UserDep, days: int = 30) -> dict[str, Any]:
+    """Pilot KPIs from server-side product events (blueprint §17). Definitions are in docs/ONBOARDING.md."""
+    _platform(user)
+    days = max(7, min(days, 180))
+    now = utcnow()
+    since = now - timedelta(days=days)
+
+    signups = (
+        await session.execute(
+            select(ProductEvent.user_id, ProductEvent.created_at).where(
+                ProductEvent.name == "signup", ProductEvent.created_at >= since
+            )
+        )
+    ).all()
+    value_rows = (
+        await session.execute(
+            select(ProductEvent.user_id, func.min(ProductEvent.created_at))
+            .where(ProductEvent.name.in_(VALUE_EVENTS))
+            .group_by(ProductEvent.user_id)
+        )
+    ).all()
+    first_value = {u: t for u, t in value_rows}
+
+    def _naive(t: Any) -> Any:
+        return t.replace(tzinfo=None) if t is not None else None
+
+    activated = sum(1 for u, t in signups if u in first_value and _naive(first_value[u]) - _naive(t) <= timedelta(days=7))
+
+    async def active_users(start: Any, end: Any) -> set[Any]:
+        rows = await session.scalars(
+            select(ProductEvent.user_id)
+            .where(ProductEvent.name.in_(VALUE_EVENTS), ProductEvent.created_at >= start, ProductEvent.created_at < end)
+            .distinct()
+        )
+        return {u for u in rows.all() if u is not None}
+
+    wau = await active_users(now - timedelta(days=7), now)
+    mau = await active_users(now - timedelta(days=30), now)
+    # D7 retention: users who signed up 14–7 days ago and got value again on days 7–14 after sign-up
+    cohort = (
+        await session.execute(
+            select(ProductEvent.user_id, ProductEvent.created_at).where(
+                ProductEvent.name == "signup",
+                ProductEvent.created_at >= now - timedelta(days=14),
+                ProductEvent.created_at < now - timedelta(days=7),
+            )
+        )
+    ).all()
+    retained = 0
+    for u, t in cohort:
+        hit = await session.scalar(
+            select(func.count())
+            .select_from(ProductEvent)
+            .where(
+                ProductEvent.user_id == u,
+                ProductEvent.name.in_(VALUE_EVENTS),
+                ProductEvent.created_at >= t + timedelta(days=7),
+                ProductEvent.created_at < t + timedelta(days=14),
+            )
+        )
+        retained += 1 if hit else 0
+    paid = await session.scalar(
+        select(func.count()).select_from(Workspace).where(Workspace.plan_id != "free", Workspace.status == "active")
+    )
+    funnel = {
+        name: int(
+            await session.scalar(
+                select(func.count(func.distinct(ProductEvent.user_id))).where(
+                    ProductEvent.name == name, ProductEvent.created_at >= since
+                )
+            )
+            or 0
+        )
+        for name in ("signup", "chat_completed", "file_ready", "task_completed", "invite_sent", "payment_captured")
+    }
+
+    def pct(a: int, b: int) -> float | None:
+        return round(100 * a / b, 1) if b else None
+
+    return {
+        "window_days": days,
+        "signups": len(signups),
+        "activation_rate_pct": pct(activated, len(signups)),
+        "wau": len(wau),
+        "mau": len(mau),
+        "stickiness_pct": pct(len(wau), len(mau)),
+        "d7_retention_pct": pct(retained, len(cohort)),
+        "d7_cohort_size": len(cohort),
+        "paid_workspaces": int(paid or 0),
+        "funnel_users": funnel,
+    }
+
+
+@router.get("/platform/feedback")
+async def platform_feedback(session: SessionDep, user: UserDep, limit: int = 100) -> list[dict[str, Any]]:
+    _platform(user)
+    rows = (
+        await session.execute(
+            select(ProductFeedback, User.email, Workspace.name)
+            .join(User, User.id == ProductFeedback.user_id)
+            .join(Workspace, Workspace.id == ProductFeedback.workspace_id)
+            .order_by(ProductFeedback.created_at.desc())
+            .limit(min(limit, 500))
+        )
+    ).all()
+    return [
+        {
+            "id": f.id,
+            "at": f.created_at,
+            "kind": f.kind,
+            "text": f.text,
+            "page": f.page,
+            "status": f.status,
+            "user": email,
+            "workspace": ws,
+        }
+        for f, email, ws in rows
     ]

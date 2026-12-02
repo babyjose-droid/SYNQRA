@@ -77,4 +77,4 @@ jobs:
           aws ecs wait services-stable --cluster "${{ vars.ECS_CLUSTER }}" --services api worker web
 
       - name: Smoke test
-        run: curl -fsS "https://${{ vars.API_DOMAIN }}/health"
+        run: curl -fsS "https://${{ vars.API_DOMAIN }}/health" && curl -fsS --retry 5 --retry-delay 10 "https://${{ vars.API_DOMAIN }}/health/ready"

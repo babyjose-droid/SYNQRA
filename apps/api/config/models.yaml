@@ -2,7 +2,8 @@
 # Prices are in CREDITS per 1K tokens (a commercial unit, ADR 0004), derived from
 # measured provider cost. Quality scores are ILLUSTRATIVE placeholders until the
 # offline evaluation harness (Sprint 6) produces real numbers.
-# Before enabling a real provider: verify the current model ID, price, rate limits,
+# Claude prices below are placeholders: set them from Anthropic's current price list and your credit
+# margin before charging customers. Before enabling a real provider: verify the current model ID, price, rate limits,
 # data retention and processing region with that provider.
 
 routing:
@@ -39,6 +40,18 @@ models:
     reliability: 0.985
     fit: 0.9
     quality: {chat: 0.88, writing: 0.92, coding: 0.91, reasoning: 0.90, summarise: 0.90, research: 0.88}
+
+  - id: claude-opus-5-5
+    provider: anthropic
+    display_name: Claude Opus
+    enabled: true            # most capable; the router uses it where quality matters most
+    context_tokens: 200000
+    price: {input: 10, output: 50}
+    cost_index: 1.7
+    latency_index: 1.5
+    reliability: 0.985
+    fit: 0.92
+    quality: {chat: 0.88, writing: 0.95, coding: 0.95, reasoning: 0.95, summarise: 0.90, research: 0.92}
 
   - id: claude-sonnet-5-5
     provider: anthropic

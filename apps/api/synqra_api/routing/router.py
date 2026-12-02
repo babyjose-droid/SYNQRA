@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ..providers.registry import ModelSpec, Registry
+from . import health as provider_health
 
 Intent = Literal["chat", "writing", "coding", "reasoning", "summarise", "research"]
 
@@ -77,6 +78,8 @@ def route(
         reason = None
         if allowed_providers is not None and m.provider not in allowed_providers:
             reason = "provider not allowed by workspace policy"
+        elif provider_health.is_open(m.provider):
+            reason = "provider temporarily unavailable (recent errors)"
         elif m.context_tokens < context_tokens:
             reason = "context window too small"
         elif m.quality.get(intent, 0.0) < min_q and m.id != preferred_model:
